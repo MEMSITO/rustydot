@@ -1,6 +1,49 @@
 #!/usr/bin/env python
+import os
+import subprocess
 from misc.utility.scons_hints import *
 
 Import("env")
 
+# 1. Собираем оставшиеся .cpp файлы модуля math
 env.add_source_files(env.core_sources, "*.cpp")
+
+# 2. Настраиваем и собираем Rust-крейт godot_math
+rust_dir = Dir("rust").srcnode().abspath
+cargo_manifest = os.path.join(rust_dir, "Cargo.toml")
+target_dir = os.path.join(rust_dir, "target")
+
+is_release = env.get("target", "editor") != "debug"
+profile_dir = "release" if is_release else "debug"
+lib_filename = "godot_math.lib" if env["platform"] == "windows" else "libgodot_math.a"
+rust_lib_path = os.path.join(target_dir, profile_dir, lib_filename)
+
+
+def build_rust_math(target, source, env):
+    cmd = ["cargo", "build", "--manifest-path", cargo_manifest]
+    if is_release:
+        cmd.append("--release")
+    if env.get("precision") == "double":
+        cmd.extend(["--features", "double_precision"])
+
+    subprocess.check_call(cmd)
+    return 0
+
+
+rust_sources = [cargo_manifest] + [
+    os.path.join(rust_dir, "src", f)
+    for f in os.listdir(os.path.join(rust_dir, "src"))
+    if f.endswith(".rs")
+]
+
+rust_lib = env.Command(rust_lib_path, rust_sources, build_rust_math)
+env.AlwaysBuild(rust_lib)
+
+# 3. Линкуем статическую библиотеку Rust в бинарник Godot
+env.Append(LIBS=[File(rust_lib_path)])
+
+# На Windows и POSIX Rust staticlib требует системные библиотеки (ws2_32, userenv, ntdll / pthread, dl, m)
+if env["platform"] == "windows":
+    env.Append(LIBS=["ws2_32", "userenv", "ntdll", "bcrypt"])
+elif env["platform"] in ["linuxbsd", "macos"]:
+    env.Append(LIBS=["pthread", "dl", "m"])

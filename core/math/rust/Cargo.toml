@@ -1,0 +1,12 @@
+[package]
+name = "godot_math"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "godot_math"
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = []
+double_precision = []
