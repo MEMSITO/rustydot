@@ -36,6 +36,19 @@
 
 class String;
 struct Vector2;
+struct Vector2i;
+
+// C ABI implemented by the Rust godot_math crate.
+// Pointers are used for all Vector2i arguments/results to avoid
+// platform-specific aggregate passing conventions at the C++/Rust boundary.
+extern "C" {
+void godot_vector2i_clamp(const Vector2i *p_v, const Vector2i *p_min, const Vector2i *p_max, Vector2i *r_out);
+void godot_vector2i_clampi(const Vector2i *p_v, int32_t p_min, int32_t p_max, Vector2i *r_out);
+void godot_vector2i_snapped(const Vector2i *p_v, const Vector2i *p_step, Vector2i *r_out);
+void godot_vector2i_snappedi(const Vector2i *p_v, int32_t p_step, Vector2i *r_out);
+int64_t godot_vector2i_length_squared(const Vector2i *p_v);
+double godot_vector2i_length(const Vector2i *p_v);
+}
 
 struct [[nodiscard]] Vector2i {
 	static const Vector2i LEFT;
@@ -135,12 +148,15 @@ struct [[nodiscard]] Vector2i {
 	constexpr bool operator==(const Vector2i &p_vec2) const;
 	constexpr bool operator!=(const Vector2i &p_vec2) const;
 
+	// Implemented in Rust (see vector2i_binds.cpp).
 	int64_t length_squared() const;
 	double length() const;
 
 	real_t aspect() const { return width / (real_t)height; }
 	Vector2i sign() const { return Vector2i(SIGN(x), SIGN(y)); }
 	Vector2i abs() const { return Vector2i(Math::abs(x), Math::abs(y)); }
+
+	// Implemented in Rust (see vector2i_binds.cpp).
 	Vector2i clamp(const Vector2i &p_min, const Vector2i &p_max) const;
 	Vector2i clampi(int32_t p_min, int32_t p_max) const;
 	Vector2i snapped(const Vector2i &p_step) const;
@@ -254,6 +270,8 @@ constexpr Vector2i operator*(double p_scalar, const Vector2i &p_vector) {
 
 typedef Vector2i Size2i;
 typedef Vector2i Point2i;
+
+static_assert(sizeof(Vector2i) == sizeof(int32_t) * 2, "Vector2i ABI mismatch with Rust");
 
 template <>
 struct is_zero_constructible<Vector2i> : std::true_type {};
