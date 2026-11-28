@@ -209,6 +209,47 @@ struct [[nodiscard]] Vector2 {
 			x(p_x), y(p_y) {}
 };
 
+
+// C ABI implemented by the Rust godot_math crate.
+extern "C" {
+real_t godot_vector2_angle(const Vector2 *v);
+void godot_vector2_from_angle(real_t a, Vector2 *out);
+real_t godot_vector2_length(const Vector2 *v);
+real_t godot_vector2_length_squared(const Vector2 *v);
+void godot_vector2_normalize(Vector2 *v);
+void godot_vector2_normalized(const Vector2 *v, Vector2 *out);
+bool godot_vector2_is_normalized(const Vector2 *v);
+real_t godot_vector2_distance_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_distance_squared_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_angle_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_angle_to_point(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_dot(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_cross(const Vector2 *a, const Vector2 *b);
+void godot_vector2_sign(const Vector2 *v, Vector2 *out);
+void godot_vector2_floor(const Vector2 *v, Vector2 *out);
+void godot_vector2_ceil(const Vector2 *v, Vector2 *out);
+void godot_vector2_round(const Vector2 *v, Vector2 *out);
+void godot_vector2_rotated(const Vector2 *v, real_t a, Vector2 *out);
+void godot_vector2_posmod(const Vector2 *v, real_t m, Vector2 *out);
+void godot_vector2_posmodv(const Vector2 *v, const Vector2 *m, Vector2 *out);
+void godot_vector2_project(const Vector2 *v, const Vector2 *to, Vector2 *out);
+void godot_vector2_clamp(const Vector2 *v, const Vector2 *min, const Vector2 *max, Vector2 *out);
+void godot_vector2_clampf(const Vector2 *v, real_t min, real_t max, Vector2 *out);
+void godot_vector2_snapped(const Vector2 *v, const Vector2 *step, Vector2 *out);
+void godot_vector2_snappedf(const Vector2 *v, real_t step, Vector2 *out);
+void godot_vector2_limit_length(const Vector2 *v, real_t len, Vector2 *out);
+void godot_vector2_move_toward(const Vector2 *v, const Vector2 *to, real_t delta, Vector2 *out);
+void godot_vector2_slide(const Vector2 *v, const Vector2 *n, Vector2 *out);
+void godot_vector2_bounce(const Vector2 *v, const Vector2 *n, Vector2 *out);
+void godot_vector2_reflect(const Vector2 *v, const Vector2 *n, Vector2 *out);
+bool godot_vector2_is_equal_approx(const Vector2 *a, const Vector2 *b);
+bool godot_vector2_is_same(const Vector2 *a, const Vector2 *b);
+bool godot_vector2_is_zero_approx(const Vector2 *v);
+bool godot_vector2_is_finite(const Vector2 *v);
+}
+
+static_assert(sizeof(Vector2) == sizeof(real_t) * 2, "Vector2 ABI mismatch with Rust");
+
 inline constexpr Vector2 Vector2::LEFT = { -1, 0 };
 inline constexpr Vector2 Vector2::RIGHT = { 1, 0 };
 inline constexpr Vector2 Vector2::UP = { 0, -1 };
