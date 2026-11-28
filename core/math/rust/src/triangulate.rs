@@ -4,25 +4,7 @@
 // ============================================================================
 
 use crate::aabb::{Real, CMP_EPSILON};
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Vector2 {
-    pub x: Real,
-    pub y: Real,
-}
-
-impl Vector2 {
-    #[inline]
-    pub const fn new(x: Real, y: Real) -> Self {
-        Self { x, y }
-    }
-
-    #[inline]
-    pub fn cross(self, other: Self) -> Real {
-        self.x * other.y - self.y * other.x
-    }
-}
+use crate::vector2::Vector2;
 
 #[inline]
 pub fn get_area(contour: &[Vector2]) -> Real {
