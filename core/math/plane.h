@@ -1,38 +1,23 @@
-/**************************************************************************/
-/*  plane.h                                                               */
-/**************************************************************************/
-/*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
-/*                        https://godotengine.org                         */
-/**************************************************************************/
-/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
-/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
-/*                                                                        */
-/* Permission is hereby granted, free of charge, to any person obtaining  */
-/* a copy of this software and associated documentation files (the        */
-/* "Software"), to deal in the Software without restriction, including    */
-/* without limitation the rights to use, copy, modify, merge, publish,    */
-/* distribute, sublicense, and/or sell copies of the Software, and to     */
-/* permit persons to whom the Software is furnished to do so, subject to  */
-/* the following conditions:                                              */
-/*                                                                        */
-/* The above copyright notice and this permission notice shall be         */
-/* included in all copies or substantial portions of the Software.        */
-/*                                                                        */
-/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
-/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
-/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
-/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
-/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
-/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
-/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
-/**************************************************************************/
-
 #pragma once
 
 #include "core/math/vector3.h"
 
 class Variant;
+struct Plane;
+
+extern "C" {
+Plane godot_plane_from_points(Vector3 p_point1, Vector3 p_point2, Vector3 p_point3, int p_dir);
+void godot_plane_normalize(Plane *p_plane);
+Plane godot_plane_normalized(const Plane *p_plane);
+Vector3 godot_plane_get_any_perpendicular_normal(const Plane *p_plane);
+bool godot_plane_intersect_3(const Plane *p_plane, const Plane *p_plane1, const Plane *p_plane2, Vector3 *r_result);
+bool godot_plane_intersects_ray(const Plane *p_plane, Vector3 p_from, Vector3 p_dir, Vector3 *p_intersection);
+bool godot_plane_intersects_segment(const Plane *p_plane, Vector3 p_begin, Vector3 p_end, Vector3 *p_intersection);
+bool godot_plane_is_equal_approx(const Plane *p_a, const Plane *p_b);
+bool godot_plane_is_same(const Plane *p_a, const Plane *p_b);
+bool godot_plane_is_equal_approx_any_side(const Plane *p_a, const Plane *p_b);
+bool godot_plane_is_finite(const Plane *p_plane);
+}
 
 struct [[nodiscard]] Plane {
 	static const Plane PLANE_YZ;
@@ -42,21 +27,21 @@ struct [[nodiscard]] Plane {
 	Vector3 normal;
 	real_t d = 0;
 
-	void set_normal(const Vector3 &p_normal);
+	_FORCE_INLINE_ void set_normal(const Vector3 &p_normal) { normal = p_normal; }
 	_FORCE_INLINE_ Vector3 get_normal() const { return normal; }
 
-	void zero() {
+	_FORCE_INLINE_ void zero() {
 		normal.zero();
 		d = 0;
 	}
 
-	void normalize();
-	Plane normalized() const;
+	_FORCE_INLINE_ void normalize() { godot_plane_normalize(this); }
+	_FORCE_INLINE_ Plane normalized() const { return godot_plane_normalized(this); }
 
 	/* Plane-Point operations */
 
 	_FORCE_INLINE_ Vector3 get_center() const { return normal * d; }
-	Vector3 get_any_perpendicular_normal() const;
+	_FORCE_INLINE_ Vector3 get_any_perpendicular_normal() const { return godot_plane_get_any_perpendicular_normal(this); }
 
 	_FORCE_INLINE_ bool is_point_over(const Vector3 &p_point) const; ///< Point is over plane
 	_FORCE_INLINE_ real_t distance_to(const Vector3 &p_point) const;
@@ -64,9 +49,15 @@ struct [[nodiscard]] Plane {
 
 	/* intersections */
 
-	bool intersect_3(const Plane &p_plane1, const Plane &p_plane2, Vector3 *r_result = nullptr) const;
-	bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, Vector3 *p_intersection) const;
-	bool intersects_segment(const Vector3 &p_begin, const Vector3 &p_end, Vector3 *p_intersection) const;
+	_FORCE_INLINE_ bool intersect_3(const Plane &p_plane1, const Plane &p_plane2, Vector3 *r_result = nullptr) const {
+		return godot_plane_intersect_3(this, &p_plane1, &p_plane2, r_result);
+	}
+	_FORCE_INLINE_ bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, Vector3 *p_intersection) const {
+		return godot_plane_intersects_ray(this, p_from, p_dir, p_intersection);
+	}
+	_FORCE_INLINE_ bool intersects_segment(const Vector3 &p_begin, const Vector3 &p_end, Vector3 *p_intersection) const {
+		return godot_plane_intersects_segment(this, p_begin, p_end, p_intersection);
+	}
 
 	// For Variant bindings.
 	Variant intersect_3_bind(const Plane &p_plane1, const Plane &p_plane2) const;
@@ -80,10 +71,10 @@ struct [[nodiscard]] Plane {
 	/* misc */
 
 	constexpr Plane operator-() const { return Plane(-normal, -d); }
-	bool is_equal_approx(const Plane &p_plane) const;
-	bool is_same(const Plane &p_plane) const;
-	bool is_equal_approx_any_side(const Plane &p_plane) const;
-	bool is_finite() const;
+	_FORCE_INLINE_ bool is_equal_approx(const Plane &p_plane) const { return godot_plane_is_equal_approx(this, &p_plane); }
+	_FORCE_INLINE_ bool is_same(const Plane &p_plane) const { return godot_plane_is_same(this, &p_plane); }
+	_FORCE_INLINE_ bool is_equal_approx_any_side(const Plane &p_plane) const { return godot_plane_is_equal_approx_any_side(this, &p_plane); }
+	_FORCE_INLINE_ bool is_finite() const { return godot_plane_is_finite(this); }
 
 	constexpr bool operator==(const Plane &p_plane) const;
 	constexpr bool operator!=(const Plane &p_plane) const;
@@ -128,14 +119,7 @@ Plane::Plane(const Vector3 &p_normal, const Vector3 &p_point) :
 }
 
 Plane::Plane(const Vector3 &p_point1, const Vector3 &p_point2, const Vector3 &p_point3, ClockDirection p_dir) {
-	if (p_dir == CLOCKWISE) {
-		normal = (p_point1 - p_point3).cross(p_point1 - p_point2);
-	} else {
-		normal = (p_point1 - p_point2).cross(p_point1 - p_point3);
-	}
-
-	normal.normalize();
-	d = normal.dot(p_point1);
+	*this = godot_plane_from_points(p_point1, p_point2, p_point3, static_cast<int>(p_dir));
 }
 
 constexpr bool Plane::operator==(const Plane &p_plane) const {
@@ -145,6 +129,8 @@ constexpr bool Plane::operator==(const Plane &p_plane) const {
 constexpr bool Plane::operator!=(const Plane &p_plane) const {
 	return normal != p_plane.normal || d != p_plane.d;
 }
+
+static_assert(sizeof(Plane) == sizeof(Vector3) + sizeof(real_t), "Plane ABI mismatch with Rust");
 
 template <>
 struct is_zero_constructible<Plane> : std::true_type {};

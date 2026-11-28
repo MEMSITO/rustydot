@@ -1,14 +1,15 @@
 #![allow(clippy::too_many_arguments)]
+pub use crate::plane::Plane;
 
 #[cfg(not(feature = "double_precision"))]
 pub type Real = f32;
 #[cfg(feature = "double_precision")]
 pub type Real = f64;
 
-const CMP_EPSILON: Real = 0.00001;
+pub(crate) const CMP_EPSILON: Real = 0.00001;
 
 #[inline]
-fn is_equal_approx_real(a: Real, b: Real) -> bool {
+pub(crate) fn is_equal_approx_real(a: Real, b: Real) -> bool {
     if a == b {
         return true;
     }
@@ -150,24 +151,6 @@ impl std::ops::Mul<Real> for Vector3 {
     }
 }
 
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Plane {
-    pub normal: Vector3,
-    pub d: Real,
-}
-
-impl Plane {
-    #[inline]
-    pub fn distance_to(&self, point: Vector3) -> Real {
-        self.normal.dot(point) - self.d
-    }
-
-    #[inline]
-    pub fn is_point_over(&self, point: Vector3) -> bool {
-        self.normal.dot(point) > self.d
-    }
-}
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
