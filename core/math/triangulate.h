@@ -33,9 +33,19 @@
 #include "core/math/vector2.h"
 #include "core/templates/vector.h"
 
+#include <cstddef>
+#include <cstdint>
+
 /*
 https://www.flipcode.com/archives/Efficient_Polygon_Triangulation.shtml
 */
+
+// C ABI implemented by the Rust godot_math crate.
+extern "C" {
+real_t godot_triangulate_get_area(const Vector2 *p_contour, size_t p_len);
+bool godot_triangulate_is_inside_triangle(real_t p_ax, real_t p_ay, real_t p_bx, real_t p_by, real_t p_cx, real_t p_cy, real_t p_px, real_t p_py, bool p_include_edges);
+bool godot_triangulate_triangulate(const Vector2 *p_contour, size_t p_len, int32_t *r_output, size_t p_output_capacity);
+}
 
 class Triangulate {
 public:
@@ -50,6 +60,7 @@ public:
 	// (Ax,Ay) (Bx,By) (Cx,Cy)
 	static bool is_inside_triangle(real_t p_ax, real_t p_ay, real_t p_bx, real_t p_by, real_t p_cx, real_t p_cy, real_t p_px, real_t p_py, bool p_include_edges);
 
-private:
-	static bool snip(const Vector<Vector2> &p_contour, int p_u, int p_v, int p_w, int p_n, const Vector<int> &p_values, bool p_relaxed);
 };
+
+static_assert(sizeof(int) == sizeof(int32_t), "Godot int must match Rust i32");
+static_assert(sizeof(Vector2) == sizeof(real_t) * 2, "Vector2 ABI mismatch with Rust");
