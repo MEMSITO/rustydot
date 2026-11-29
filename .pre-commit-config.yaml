@@ -132,6 +132,7 @@ repos:
       - id: eslint
         name: eslint
         language: node
+        language_version: system
         entry: eslint
         files: ^(platform/web/js/|modules/|misc/dist/html/).*\.(js|html)$
         args:
@@ -153,6 +154,7 @@ repos:
       - id: jsdoc
         name: jsdoc
         language: node
+        language_version: system
         entry: jsdoc
         files: ^platform/web/js/engine/(engine|config|features)\.js$
         args:
@@ -171,6 +173,7 @@ repos:
       - id: svgo
         name: svgo
         language: node
+        language_version: system
         entry: svgo
         files: \.svg$
         args: [--quiet, --config, misc/utility/svgo.config.mjs]
