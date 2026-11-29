@@ -2,9 +2,11 @@
 /*  vector3_binds.cpp                                                     */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -28,10 +30,9 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "core/math/vector3.h"
-
 #include "core/math/basis.h"
 #include "core/math/vector2.h"
+#include "core/math/vector3.h"
 #include "core/math/vector3i.h"
 #include "core/string/ustring.h"
 
@@ -55,22 +56,66 @@ Basis Vector3::outer(const Vector3 &p_with) const {
 }
 
 // Implemented in Rust.
-Vector3 Vector3::snapped(const Vector3 &p_step) const { Vector3 out; godot_vector3_snapped(this, &p_step, &out); return out; }
-Vector3 Vector3::snappedf(real_t p_step) const { Vector3 out; godot_vector3_snappedf(this, p_step, &out); return out; }
-void Vector3::snap(const Vector3 &p_step) { *this = snapped(p_step); }
-void Vector3::snapf(real_t p_step) { *this = snappedf(p_step); }
-Vector3 Vector3::limit_length(real_t p_len) const { Vector3 out; godot_vector3_limit_length(this, p_len, &out); return out; }
-Vector3 Vector3::move_toward(const Vector3 &p_to, real_t p_delta) const { Vector3 out; godot_vector3_move_toward(this, &p_to, p_delta, &out); return out; }
+Vector3 Vector3::snapped(const Vector3 &p_step) const {
+	Vector3 out;
+	godot_vector3_snapped(this, &p_step, &out);
+	return out;
+}
+Vector3 Vector3::snappedf(real_t p_step) const {
+	Vector3 out;
+	godot_vector3_snappedf(this, p_step, &out);
+	return out;
+}
+void Vector3::snap(const Vector3 &p_step) {
+	*this = snapped(p_step);
+}
+void Vector3::snapf(real_t p_step) {
+	*this = snappedf(p_step);
+}
+Vector3 Vector3::limit_length(real_t p_len) const {
+	Vector3 out;
+	godot_vector3_limit_length(this, p_len, &out);
+	return out;
+}
+Vector3 Vector3::move_toward(const Vector3 &p_to, real_t p_delta) const {
+	Vector3 out;
+	godot_vector3_move_toward(this, &p_to, p_delta, &out);
+	return out;
+}
 
-Vector2 Vector3::octahedron_encode() const { Vector2 out; godot_vector3_octahedron_encode(this, &out); return out; }
-Vector3 Vector3::octahedron_decode(const Vector2 &p_oct) { Vector3 out; godot_vector3_octahedron_decode(&p_oct, &out); return out; }
-Vector2 Vector3::octahedron_tangent_encode(float p_sign) const { Vector2 out; godot_vector3_octahedron_tangent_encode(this, p_sign, &out); return out; }
-Vector3 Vector3::octahedron_tangent_decode(const Vector2 &p_oct, float *r_sign) { Vector3 out; godot_vector3_octahedron_tangent_decode(&p_oct, r_sign, &out); return out; }
+Vector2 Vector3::octahedron_encode() const {
+	Vector2 out;
+	godot_vector3_octahedron_encode(this, &out);
+	return out;
+}
+Vector3 Vector3::octahedron_decode(const Vector2 &p_oct) {
+	Vector3 out;
+	godot_vector3_octahedron_decode(&p_oct, &out);
+	return out;
+}
+Vector2 Vector3::octahedron_tangent_encode(float p_sign) const {
+	Vector2 out;
+	godot_vector3_octahedron_tangent_encode(this, p_sign, &out);
+	return out;
+}
+Vector3 Vector3::octahedron_tangent_decode(const Vector2 &p_oct, float *r_sign) {
+	Vector3 out;
+	godot_vector3_octahedron_tangent_decode(&p_oct, r_sign, &out);
+	return out;
+}
 
-bool Vector3::is_equal_approx(const Vector3 &p_v) const { return godot_vector3_is_equal_approx(this, &p_v); }
-bool Vector3::is_same(const Vector3 &p_v) const { return godot_vector3_is_same(this, &p_v); }
-bool Vector3::is_zero_approx() const { return godot_vector3_is_zero_approx(this); }
-bool Vector3::is_finite() const { return godot_vector3_is_finite(this); }
+bool Vector3::is_equal_approx(const Vector3 &p_v) const {
+	return godot_vector3_is_equal_approx(this, &p_v);
+}
+bool Vector3::is_same(const Vector3 &p_v) const {
+	return godot_vector3_is_same(this, &p_v);
+}
+bool Vector3::is_zero_approx() const {
+	return godot_vector3_is_zero_approx(this);
+}
+bool Vector3::is_finite() const {
+	return godot_vector3_is_finite(this);
+}
 
 // These conversions depend on Godot's String and Vector3i C++ types, so they remain here.
 Vector3::operator String() const {

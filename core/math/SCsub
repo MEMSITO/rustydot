@@ -1,7 +1,8 @@
 #!/usr/bin/env python
+from misc.utility.scons_hints import *
+
 import os
 import subprocess
-from misc.utility.scons_hints import *
 
 Import("env")
 
@@ -31,9 +32,7 @@ def build_rust_math(target, source, env):
 
 
 rust_sources = [cargo_manifest] + [
-    os.path.join(rust_dir, "src", f)
-    for f in os.listdir(os.path.join(rust_dir, "src"))
-    if f.endswith(".rs")
+    os.path.join(rust_dir, "src", f) for f in os.listdir(os.path.join(rust_dir, "src")) if f.endswith(".rs")
 ]
 
 rust_lib = env.Command(rust_lib_path, rust_sources, build_rust_math)

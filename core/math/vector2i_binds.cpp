@@ -2,9 +2,11 @@
 /*  vector2i_binds.cpp                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -28,17 +30,36 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "core/math/vector2i.h"
-
 #include "core/math/vector2.h"
+#include "core/math/vector2i.h"
 #include "core/string/ustring.h"
 
-Vector2i Vector2i::clamp(const Vector2i &p_min, const Vector2i &p_max) const { Vector2i out; godot_vector2i_clamp(this, &p_min, &p_max, &out); return out; }
-Vector2i Vector2i::clampi(int32_t p_min, int32_t p_max) const { Vector2i out; godot_vector2i_clampi(this, p_min, p_max, &out); return out; }
-Vector2i Vector2i::snapped(const Vector2i &p_step) const { Vector2i out; godot_vector2i_snapped(this, &p_step, &out); return out; }
-Vector2i Vector2i::snappedi(int32_t p_step) const { Vector2i out; godot_vector2i_snappedi(this, p_step, &out); return out; }
-int64_t Vector2i::length_squared() const { return godot_vector2i_length_squared(this); }
-double Vector2i::length() const { return godot_vector2i_length(this); }
+Vector2i Vector2i::clamp(const Vector2i &p_min, const Vector2i &p_max) const {
+	Vector2i out;
+	godot_vector2i_clamp(this, &p_min, &p_max, &out);
+	return out;
+}
+Vector2i Vector2i::clampi(int32_t p_min, int32_t p_max) const {
+	Vector2i out;
+	godot_vector2i_clampi(this, p_min, p_max, &out);
+	return out;
+}
+Vector2i Vector2i::snapped(const Vector2i &p_step) const {
+	Vector2i out;
+	godot_vector2i_snapped(this, &p_step, &out);
+	return out;
+}
+Vector2i Vector2i::snappedi(int32_t p_step) const {
+	Vector2i out;
+	godot_vector2i_snappedi(this, p_step, &out);
+	return out;
+}
+int64_t Vector2i::length_squared() const {
+	return godot_vector2i_length_squared(this);
+}
+double Vector2i::length() const {
+	return godot_vector2i_length(this);
+}
 
 // These conversions depend on Godot's String and Vector2 C++ types, so they remain here.
 Vector2i::operator String() const {
