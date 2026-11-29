@@ -32,6 +32,7 @@
 
 #![allow(clippy::too_many_arguments)]
 pub use crate::plane::Plane;
+pub use crate::vector3::Vector3;
 
 #[cfg(not(feature = "double_precision"))]
 pub type Real = f32;
@@ -61,128 +62,6 @@ fn fposmodp(x: Real, y: Real) -> Real {
     value += 0.0;
     value
 }
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Vector3 {
-    pub x: Real,
-    pub y: Real,
-    pub z: Real,
-}
-
-impl Vector3 {
-    pub const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
-
-    #[inline]
-    pub const fn new(x: Real, y: Real, z: Real) -> Self {
-        Self { x, y, z }
-    }
-
-    #[inline]
-    pub fn dot(self, other: Self) -> Real {
-        self.x * other.x + self.y * other.y + self.z * other.z
-    }
-
-    #[inline]
-    pub fn abs(self) -> Self {
-        Self {
-            x: self.x.abs(),
-            y: self.y.abs(),
-            z: self.z.abs(),
-        }
-    }
-
-    #[inline]
-    pub fn minf(self, scalar: Real) -> Self {
-        Self {
-            x: self.x.min(scalar),
-            y: self.y.min(scalar),
-            z: self.z.min(scalar),
-        }
-    }
-
-    #[inline]
-    pub fn is_equal_approx(self, other: Self) -> bool {
-        is_equal_approx_real(self.x, other.x)
-            && is_equal_approx_real(self.y, other.y)
-            && is_equal_approx_real(self.z, other.z)
-    }
-
-    #[inline]
-    pub fn is_same(self, other: Self) -> bool {
-        self.x.to_bits() == other.x.to_bits()
-            && self.y.to_bits() == other.y.to_bits()
-            && self.z.to_bits() == other.z.to_bits()
-    }
-
-    #[inline]
-    pub fn is_finite(self) -> bool {
-        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
-    }
-
-    #[inline]
-    pub fn get(self, axis: usize) -> Real {
-        match axis {
-            0 => self.x,
-            1 => self.y,
-            2 => self.z,
-            _ => panic!("Invalid axis index"),
-        }
-    }
-
-    #[inline]
-    pub fn set(&mut self, axis: usize, val: Real) {
-        match axis {
-            0 => self.x = val,
-            1 => self.y = val,
-            2 => self.z = val,
-            _ => panic!("Invalid axis index"),
-        }
-    }
-}
-
-impl std::ops::Add for Vector3 {
-    type Output = Self;
-    #[inline]
-    fn add(self, rhs: Self) -> Self {
-        Self::new(self.x + rhs.x, self.y + rhs.y, self.z + rhs.z)
-    }
-}
-
-impl std::ops::AddAssign for Vector3 {
-    #[inline]
-    fn add_assign(&mut self, rhs: Self) {
-        self.x += rhs.x;
-        self.y += rhs.y;
-        self.z += rhs.z;
-    }
-}
-
-impl std::ops::Sub for Vector3 {
-    type Output = Self;
-    #[inline]
-    fn sub(self, rhs: Self) -> Self {
-        Self::new(self.x - rhs.x, self.y - rhs.y, self.z - rhs.z)
-    }
-}
-
-impl std::ops::SubAssign for Vector3 {
-    #[inline]
-    fn sub_assign(&mut self, rhs: Self) {
-        self.x -= rhs.x;
-        self.y -= rhs.y;
-        self.z -= rhs.z;
-    }
-}
-
-impl std::ops::Mul<Real> for Vector3 {
-    type Output = Self;
-    #[inline]
-    fn mul(self, rhs: Real) -> Self {
-        Self::new(self.x * rhs, self.y * rhs, self.z * rhs)
-    }
-}
-
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

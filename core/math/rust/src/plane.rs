@@ -30,7 +30,8 @@
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //**************************************************************************
 
-use crate::aabb::{is_equal_approx_real, Real, Vector3, CMP_EPSILON};
+use crate::aabb::{is_equal_approx_real, Real, CMP_EPSILON};
+use crate::vector3::Vector3;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -44,69 +45,6 @@ pub struct Plane {
 pub enum ClockDirection {
     Clockwise = 0,
     CounterClockwise = 1,
-}
-
-impl Vector3 {
-    #[inline]
-    pub fn zero(&mut self) {
-        self.x = 0.0;
-        self.y = 0.0;
-        self.z = 0.0;
-    }
-
-    #[inline]
-    pub fn length_squared(self) -> Real {
-        self.dot(self)
-    }
-
-    #[inline]
-    pub fn length(self) -> Real {
-        self.length_squared().sqrt()
-    }
-
-    #[inline]
-    pub fn cross(self, other: Self) -> Self {
-        Self::new(
-            self.y * other.z - self.z * other.y,
-            self.z * other.x - self.x * other.z,
-            self.x * other.y - self.y * other.x,
-        )
-    }
-
-    #[inline]
-    pub fn normalize(&mut self) {
-        let len_sq = self.length_squared();
-        if len_sq == 0.0 {
-            self.zero();
-        } else {
-            *self /= len_sq.sqrt();
-        }
-    }
-}
-
-impl std::ops::Neg for Vector3 {
-    type Output = Self;
-    #[inline]
-    fn neg(self) -> Self {
-        Self::new(-self.x, -self.y, -self.z)
-    }
-}
-
-impl std::ops::Div<Real> for Vector3 {
-    type Output = Self;
-    #[inline]
-    fn div(self, rhs: Real) -> Self {
-        Self::new(self.x / rhs, self.y / rhs, self.z / rhs)
-    }
-}
-
-impl std::ops::DivAssign<Real> for Vector3 {
-    #[inline]
-    fn div_assign(&mut self, rhs: Real) {
-        self.x /= rhs;
-        self.y /= rhs;
-        self.z /= rhs;
-    }
 }
 
 #[inline]
