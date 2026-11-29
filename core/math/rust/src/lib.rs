@@ -36,3 +36,4 @@ pub mod triangulate;
 pub mod vector2;
 pub mod vector2i;
 pub mod vector3;
+pub mod vector3i;

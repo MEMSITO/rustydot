@@ -30,11 +30,6 @@
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //**************************************************************************
 
-// ============================================================================
-// Ear-clipping polygon triangulation for Godot.
-// Ported from core/math/triangulate.cpp.
-// ============================================================================
-
 use crate::aabb::{Real, CMP_EPSILON};
 use crate::vector2::Vector2;
 
