@@ -38,7 +38,39 @@
 #include "core/typedefs.h"
 
 class String;
+struct Vector4;
 struct Vector4i;
+
+// C ABI implemented by the Rust godot_math crate.
+// Pointers are used for all Vector4 arguments/results to avoid
+// platform-specific aggregate passing conventions at the C++/Rust boundary.
+extern "C" {
+int32_t godot_vector4_min_axis_index(const Vector4 *p_v);
+int32_t godot_vector4_max_axis_index(const Vector4 *p_v);
+bool godot_vector4_is_equal_approx(const Vector4 *p_a, const Vector4 *p_b);
+bool godot_vector4_is_same(const Vector4 *p_a, const Vector4 *p_b);
+bool godot_vector4_is_zero_approx(const Vector4 *p_v);
+bool godot_vector4_is_finite(const Vector4 *p_v);
+real_t godot_vector4_length(const Vector4 *p_v);
+void godot_vector4_normalize(Vector4 *p_v);
+void godot_vector4_normalized(const Vector4 *p_v, Vector4 *r_out);
+bool godot_vector4_is_normalized(const Vector4 *p_v);
+real_t godot_vector4_distance_to(const Vector4 *p_a, const Vector4 *p_b);
+real_t godot_vector4_distance_squared_to(const Vector4 *p_a, const Vector4 *p_b);
+void godot_vector4_direction_to(const Vector4 *p_a, const Vector4 *p_b, Vector4 *r_out);
+void godot_vector4_abs(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_sign(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_floor(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_ceil(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_round(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_posmod(const Vector4 *p_v, real_t p_mod, Vector4 *r_out);
+void godot_vector4_posmodv(const Vector4 *p_v, const Vector4 *p_mod, Vector4 *r_out);
+void godot_vector4_snapped(const Vector4 *p_v, const Vector4 *p_step, Vector4 *r_out);
+void godot_vector4_snappedf(const Vector4 *p_v, real_t p_step, Vector4 *r_out);
+void godot_vector4_inverse(const Vector4 *p_v, Vector4 *r_out);
+void godot_vector4_clamp(const Vector4 *p_v, const Vector4 *p_min, const Vector4 *p_max, Vector4 *r_out);
+void godot_vector4_clampf(const Vector4 *p_v, real_t p_min, real_t p_max, Vector4 *r_out);
+}
 
 struct [[nodiscard]] Vector4 {
 	static constexpr int AXIS_COUNT = 4;
@@ -72,6 +104,7 @@ struct [[nodiscard]] Vector4 {
 		return (&x)[p_axis];
 	}
 
+	// Implemented in Rust (see vector4_binds.cpp).
 	Vector4::Axis min_axis_index() const;
 	Vector4::Axis max_axis_index() const;
 
@@ -92,6 +125,8 @@ struct [[nodiscard]] Vector4 {
 	}
 
 	_FORCE_INLINE_ real_t length_squared() const;
+
+	// Implemented in Rust (see vector4_binds.cpp).
 	bool is_equal_approx(const Vector4 &p_vec4) const;
 	bool is_zero_approx() const;
 	bool is_same(const Vector4 &p_vec4) const;
@@ -103,6 +138,7 @@ struct [[nodiscard]] Vector4 {
 
 	void zero() { x = y = z = w = 0; }
 
+	// Implemented in Rust (see vector4_binds.cpp).
 	real_t distance_to(const Vector4 &p_to) const;
 	real_t distance_squared_to(const Vector4 &p_to) const;
 	Vector4 direction_to(const Vector4 &p_to) const;
@@ -112,10 +148,13 @@ struct [[nodiscard]] Vector4 {
 	Vector4 floor() const;
 	Vector4 ceil() const;
 	Vector4 round() const;
+
+	// Use Math:: helpers, remain in C++ (see vector4_binds.cpp).
 	Vector4 lerp(const Vector4 &p_to, real_t p_weight) const;
 	Vector4 cubic_interpolate(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight) const;
 	Vector4 cubic_interpolate_in_time(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const;
 
+	// Implemented in Rust (see vector4_binds.cpp).
 	Vector4 posmod(real_t p_mod) const;
 	Vector4 posmodv(const Vector4 &p_modv) const;
 	void snap(const Vector4 &p_step);
@@ -317,6 +356,8 @@ constexpr Vector4 operator*(int32_t p_scalar, const Vector4 &p_vec) {
 constexpr Vector4 operator*(int64_t p_scalar, const Vector4 &p_vec) {
 	return p_vec * p_scalar;
 }
+
+static_assert(sizeof(Vector4) == sizeof(real_t) * 4, "Vector4 ABI mismatch with Rust");
 
 template <>
 struct is_zero_constructible<Vector4> : std::true_type {};

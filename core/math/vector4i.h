@@ -38,6 +38,19 @@
 
 class String;
 struct Vector4;
+struct Vector4i;
+
+// C ABI implemented by the Rust godot_math crate.
+// Pointers are used for all Vector4i arguments/results to avoid
+// platform-specific aggregate passing conventions at the C++/Rust boundary.
+extern "C" {
+int32_t godot_vector4i_min_axis_index(const Vector4i *p_v);
+int32_t godot_vector4i_max_axis_index(const Vector4i *p_v);
+void godot_vector4i_clamp(const Vector4i *p_v, const Vector4i *p_min, const Vector4i *p_max, Vector4i *r_out);
+void godot_vector4i_clampi(const Vector4i *p_v, int32_t p_min, int32_t p_max, Vector4i *r_out);
+void godot_vector4i_snapped(const Vector4i *p_v, const Vector4i *p_step, Vector4i *r_out);
+void godot_vector4i_snappedi(const Vector4i *p_v, int32_t p_step, Vector4i *r_out);
+}
 
 struct [[nodiscard]] Vector4i {
 	static constexpr int AXIS_COUNT = 4;
@@ -71,6 +84,7 @@ struct [[nodiscard]] Vector4i {
 		return (&x)[p_axis];
 	}
 
+	// Implemented in Rust (see vector4i_binds.cpp).
 	Vector4i::Axis min_axis_index() const;
 	Vector4i::Axis max_axis_index() const;
 
@@ -100,6 +114,8 @@ struct [[nodiscard]] Vector4i {
 
 	_FORCE_INLINE_ Vector4i abs() const;
 	_FORCE_INLINE_ Vector4i sign() const;
+
+	// Implemented in Rust (see vector4i_binds.cpp).
 	Vector4i clamp(const Vector4i &p_min, const Vector4i &p_max) const;
 	Vector4i clampi(int32_t p_min, int32_t p_max) const;
 	Vector4i snapped(const Vector4i &p_step) const;
@@ -369,6 +385,8 @@ constexpr bool Vector4i::operator>=(const Vector4i &p_v) const {
 void Vector4i::zero() {
 	x = y = z = w = 0;
 }
+
+static_assert(sizeof(Vector4i) == sizeof(int32_t) * 4, "Vector4i ABI mismatch with Rust");
 
 template <>
 struct is_zero_constructible<Vector4i> : std::true_type {};

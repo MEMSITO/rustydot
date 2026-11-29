@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  vector4i.cpp                                                          */
+/*  vector4i_binds.cpp                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,67 +30,38 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "vector4i.h"
-
 #include "core/math/vector4.h"
+#include "core/math/vector4i.h"
 #include "core/string/ustring.h"
 
 Vector4i::Axis Vector4i::min_axis_index() const {
-	uint32_t min_index = 0;
-	int32_t min_value = x;
-	for (uint32_t i = 1; i < 4; i++) {
-		if (operator[](i) <= min_value) {
-			min_index = i;
-			min_value = operator[](i);
-		}
-	}
-	return Vector4i::Axis(min_index);
+	return static_cast<Vector4i::Axis>(godot_vector4i_min_axis_index(this));
 }
-
 Vector4i::Axis Vector4i::max_axis_index() const {
-	uint32_t max_index = 0;
-	int32_t max_value = x;
-	for (uint32_t i = 1; i < 4; i++) {
-		if (operator[](i) > max_value) {
-			max_index = i;
-			max_value = operator[](i);
-		}
-	}
-	return Vector4i::Axis(max_index);
+	return static_cast<Vector4i::Axis>(godot_vector4i_max_axis_index(this));
 }
-
 Vector4i Vector4i::clamp(const Vector4i &p_min, const Vector4i &p_max) const {
-	return Vector4i(
-			CLAMP(x, p_min.x, p_max.x),
-			CLAMP(y, p_min.y, p_max.y),
-			CLAMP(z, p_min.z, p_max.z),
-			CLAMP(w, p_min.w, p_max.w));
+	Vector4i out;
+	godot_vector4i_clamp(this, &p_min, &p_max, &out);
+	return out;
 }
-
 Vector4i Vector4i::clampi(int32_t p_min, int32_t p_max) const {
-	return Vector4i(
-			CLAMP(x, p_min, p_max),
-			CLAMP(y, p_min, p_max),
-			CLAMP(z, p_min, p_max),
-			CLAMP(w, p_min, p_max));
+	Vector4i out;
+	godot_vector4i_clampi(this, p_min, p_max, &out);
+	return out;
 }
-
 Vector4i Vector4i::snapped(const Vector4i &p_step) const {
-	return Vector4i(
-			Math::snapped(x, p_step.x),
-			Math::snapped(y, p_step.y),
-			Math::snapped(z, p_step.z),
-			Math::snapped(w, p_step.w));
+	Vector4i out;
+	godot_vector4i_snapped(this, &p_step, &out);
+	return out;
 }
-
 Vector4i Vector4i::snappedi(int32_t p_step) const {
-	return Vector4i(
-			Math::snapped(x, p_step),
-			Math::snapped(y, p_step),
-			Math::snapped(z, p_step),
-			Math::snapped(w, p_step));
+	Vector4i out;
+	godot_vector4i_snappedi(this, p_step, &out);
+	return out;
 }
 
+// These conversions depend on Godot's String and Vector4 C++ types, so they remain here.
 Vector4i::operator String() const {
 	return "(" + itos(x) + ", " + itos(y) + ", " + itos(z) + ", " + itos(w) + ")";
 }
@@ -98,5 +69,3 @@ Vector4i::operator String() const {
 Vector4i::operator Vector4() const {
 	return Vector4(x, y, z, w);
 }
-
-static_assert(sizeof(Vector4i) == 4 * sizeof(int32_t));
