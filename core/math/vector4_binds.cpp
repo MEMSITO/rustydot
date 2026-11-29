@@ -109,6 +109,21 @@ Vector4 Vector4::round() const {
 	godot_vector4_round(this, &out);
 	return out;
 }
+Vector4 Vector4::lerp(const Vector4 &p_to, real_t p_weight) const {
+	Vector4 out;
+	godot_vector4_lerp(this, &p_to, p_weight, &out);
+	return out;
+}
+Vector4 Vector4::cubic_interpolate(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight) const {
+	Vector4 out;
+	godot_vector4_cubic_interpolate(this, &p_b, &p_pre_a, &p_post_b, p_weight, &out);
+	return out;
+}
+Vector4 Vector4::cubic_interpolate_in_time(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
+	Vector4 out;
+	godot_vector4_cubic_interpolate_in_time(this, &p_b, &p_pre_a, &p_post_b, p_weight, p_b_t, p_pre_a_t, p_post_b_t, &out);
+	return out;
+}
 Vector4 Vector4::posmod(real_t p_mod) const {
 	Vector4 out;
 	godot_vector4_posmod(this, p_mod, &out);
@@ -149,34 +164,6 @@ Vector4 Vector4::clampf(real_t p_min, real_t p_max) const {
 	Vector4 out;
 	godot_vector4_clampf(this, p_min, p_max, &out);
 	return out;
-}
-
-// These use Math:: interpolation helpers, which are still C++, so they remain here.
-Vector4 Vector4::lerp(const Vector4 &p_to, real_t p_weight) const {
-	Vector4 res = *this;
-	res.x = Math::lerp(res.x, p_to.x, p_weight);
-	res.y = Math::lerp(res.y, p_to.y, p_weight);
-	res.z = Math::lerp(res.z, p_to.z, p_weight);
-	res.w = Math::lerp(res.w, p_to.w, p_weight);
-	return res;
-}
-
-Vector4 Vector4::cubic_interpolate(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight) const {
-	Vector4 res = *this;
-	res.x = Math::cubic_interpolate(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight);
-	res.y = Math::cubic_interpolate(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight);
-	res.z = Math::cubic_interpolate(res.z, p_b.z, p_pre_a.z, p_post_b.z, p_weight);
-	res.w = Math::cubic_interpolate(res.w, p_b.w, p_pre_a.w, p_post_b.w, p_weight);
-	return res;
-}
-
-Vector4 Vector4::cubic_interpolate_in_time(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
-	Vector4 res = *this;
-	res.x = Math::cubic_interpolate_in_time(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.y = Math::cubic_interpolate_in_time(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.z = Math::cubic_interpolate_in_time(res.z, p_b.z, p_pre_a.z, p_post_b.z, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.w = Math::cubic_interpolate_in_time(res.w, p_b.w, p_pre_a.w, p_post_b.w, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	return res;
 }
 
 // These conversions depend on Godot's String and Vector4i C++ types, so they remain here.

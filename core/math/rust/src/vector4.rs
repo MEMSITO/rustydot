@@ -31,6 +31,7 @@
 //**************************************************************************
 
 use crate::aabb::{is_equal_approx_real, Real, CMP_EPSILON};
+use crate::math_funcs;
 
 const UNIT_EPSILON: Real = 0.00001;
 
@@ -182,6 +183,38 @@ impl Vector4 {
     }
 
     #[inline]
+    pub fn lerp(self, to: Self, weight: Real) -> Self {
+        Self::new(
+            math_funcs::lerp(self.x, to.x, weight),
+            math_funcs::lerp(self.y, to.y, weight),
+            math_funcs::lerp(self.z, to.z, weight),
+            math_funcs::lerp(self.w, to.w, weight),
+        )
+    }
+
+    #[inline]
+    pub fn cubic_interpolate(self, b: Self, pre_a: Self, post_b: Self, weight: Real) -> Self {
+        Self::new(
+            math_funcs::cubic_interpolate(self.x, b.x, pre_a.x, post_b.x, weight),
+            math_funcs::cubic_interpolate(self.y, b.y, pre_a.y, post_b.y, weight),
+            math_funcs::cubic_interpolate(self.z, b.z, pre_a.z, post_b.z, weight),
+            math_funcs::cubic_interpolate(self.w, b.w, pre_a.w, post_b.w, weight),
+        )
+    }
+
+    #[inline]
+    pub fn cubic_interpolate_in_time(
+        self, b: Self, pre_a: Self, post_b: Self, weight: Real, b_t: Real, pre_a_t: Real, post_b_t: Real,
+    ) -> Self {
+        Self::new(
+            math_funcs::cubic_interpolate_in_time(self.x, b.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t),
+            math_funcs::cubic_interpolate_in_time(self.y, b.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t),
+            math_funcs::cubic_interpolate_in_time(self.z, b.z, pre_a.z, post_b.z, weight, b_t, pre_a_t, post_b_t),
+            math_funcs::cubic_interpolate_in_time(self.w, b.w, pre_a.w, post_b.w, weight, b_t, pre_a_t, post_b_t),
+        )
+    }
+
+    #[inline]
     pub fn is_equal_approx(self, o: Self) -> bool {
         is_equal_approx_real(self.x, o.x) && is_equal_approx_real(self.y, o.y)
             && is_equal_approx_real(self.z, o.z) && is_equal_approx_real(self.w, o.w)
@@ -223,7 +256,16 @@ impl std::ops::Sub for Vector4 {
 }
 
 // C ABI: pointers for all Vector4 arguments/results, as in vector2.rs.
-// lerp/cubic_interpolate/cubic_interpolate_in_time stay in C++ because they use Math:: helpers.
+#[no_mangle] pub unsafe extern "C" fn godot_vector4_lerp(v: *const Vector4, to: *const Vector4, weight: Real, out: *mut Vector4) { *out = (*v).lerp(*to, weight); }
+#[no_mangle] pub unsafe extern "C" fn godot_vector4_cubic_interpolate(v: *const Vector4, b: *const Vector4, pre_a: *const Vector4, post_b: *const Vector4, weight: Real, out: *mut Vector4) {
+    *out = (*v).cubic_interpolate(*b, *pre_a, *post_b, weight);
+}
+#[no_mangle] pub unsafe extern "C" fn godot_vector4_cubic_interpolate_in_time(
+    v: *const Vector4, b: *const Vector4, pre_a: *const Vector4, post_b: *const Vector4,
+    weight: Real, b_t: Real, pre_a_t: Real, post_b_t: Real, out: *mut Vector4,
+) {
+    *out = (*v).cubic_interpolate_in_time(*b, *pre_a, *post_b, weight, b_t, pre_a_t, post_b_t);
+}
 #[no_mangle] pub unsafe extern "C" fn godot_vector4_min_axis_index(v: *const Vector4) -> i32 { (*v).min_axis_index() }
 #[no_mangle] pub unsafe extern "C" fn godot_vector4_max_axis_index(v: *const Vector4) -> i32 { (*v).max_axis_index() }
 #[no_mangle] pub unsafe extern "C" fn godot_vector4_is_equal_approx(a: *const Vector4, b: *const Vector4) -> bool { (*a).is_equal_approx(*b) }

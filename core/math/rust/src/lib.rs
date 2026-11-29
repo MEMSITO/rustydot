@@ -39,3 +39,4 @@ pub mod vector3;
 pub mod vector3i;
 pub mod vector4;
 pub mod vector4i;
+pub mod math_funcs;

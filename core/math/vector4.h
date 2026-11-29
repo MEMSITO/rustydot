@@ -70,6 +70,9 @@ void godot_vector4_snappedf(const Vector4 *p_v, real_t p_step, Vector4 *r_out);
 void godot_vector4_inverse(const Vector4 *p_v, Vector4 *r_out);
 void godot_vector4_clamp(const Vector4 *p_v, const Vector4 *p_min, const Vector4 *p_max, Vector4 *r_out);
 void godot_vector4_clampf(const Vector4 *p_v, real_t p_min, real_t p_max, Vector4 *r_out);
+void godot_vector4_lerp(const Vector4 *p_v, const Vector4 *p_to, real_t p_weight, Vector4 *r_out);
+void godot_vector4_cubic_interpolate(const Vector4 *p_v, const Vector4 *p_b, const Vector4 *p_pre_a, const Vector4 *p_post_b, real_t p_weight, Vector4 *r_out);
+void godot_vector4_cubic_interpolate_in_time(const Vector4 *p_v, const Vector4 *p_b, const Vector4 *p_pre_a, const Vector4 *p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t, Vector4 *r_out);
 }
 
 struct [[nodiscard]] Vector4 {
@@ -149,7 +152,7 @@ struct [[nodiscard]] Vector4 {
 	Vector4 ceil() const;
 	Vector4 round() const;
 
-	// Use Math:: helpers, remain in C++ (see vector4_binds.cpp).
+	// Implemented in Rust (see vector4_binds.cpp).
 	Vector4 lerp(const Vector4 &p_to, real_t p_weight) const;
 	Vector4 cubic_interpolate(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight) const;
 	Vector4 cubic_interpolate_in_time(const Vector4 &p_b, const Vector4 &p_pre_a, const Vector4 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const;

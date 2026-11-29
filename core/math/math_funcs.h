@@ -38,6 +38,18 @@
 
 #include <cmath>
 
+// C ABI implemented by the Rust godot_math crate.
+// Only the non-inline helpers go through it: the _ALWAYS_INLINE_ and constexpr
+// functions below must stay in C++ (constexpr cannot call external functions,
+// and FFI would defeat inlining for one-line arithmetic).
+extern "C" {
+int32_t godot_math_step_decimals(double p_step);
+int32_t godot_math_range_step_decimals(double p_step);
+double godot_math_ease(double p_x, double p_c);
+double godot_math_snapped(double p_value, double p_step);
+uint32_t godot_math_larger_prime(uint32_t p_val);
+}
+
 namespace Math {
 
 _ALWAYS_INLINE_ double sin(double p_x) {
