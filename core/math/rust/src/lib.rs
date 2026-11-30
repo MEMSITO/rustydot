@@ -47,3 +47,5 @@ pub mod geometry_3d;
 pub mod rect2;
 pub mod rect2i;
 pub mod transform_2d;
+pub mod quaternion;
+pub mod basis;

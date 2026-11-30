@@ -35,6 +35,52 @@
 #include "core/math/quaternion.h"
 #include "core/math/vector3.h"
 
+struct Basis;
+
+// C ABI implemented by Rust. Aggregates cross the boundary by pointer.
+extern "C" {
+void godot_basis_orthonormalized(const Basis *a, Basis *out);
+void godot_basis_orthogonalized(const Basis *a, Basis *out);
+bool godot_basis_is_orthogonal(const Basis *a);
+bool godot_basis_is_orthonormal(const Basis *a);
+bool godot_basis_is_conformal(const Basis *a);
+bool godot_basis_is_diagonal(const Basis *a);
+bool godot_basis_is_symmetric(const Basis *a);
+bool godot_basis_is_rotation(const Basis *a, real_t tol);
+void godot_basis_transposed(const Basis *a, Basis *out);
+real_t godot_basis_get_uniform_scale(const Basis *a);
+void godot_basis_get_scale(const Basis *a, Vector3 *out);
+void godot_basis_get_scale_abs(const Basis *a, Vector3 *out);
+void godot_basis_get_scale_global(const Basis *a, Vector3 *out);
+bool godot_basis_is_finite(const Basis *a);
+void godot_basis_orthonormalize(Basis *a);
+void godot_basis_orthogonalize(Basis *a);
+void godot_basis_transpose(Basis *a);
+void godot_basis_invert(Basis *a);
+void godot_basis_scaled(const Basis *a, const Vector3 *s, Basis *out);
+void godot_basis_scaled_local(const Basis *a, const Vector3 *s, Basis *out);
+void godot_basis_scaled_orthogonal(const Basis *a, const Vector3 *s, Basis *out);
+void godot_basis_scale(Basis *a, const Vector3 *s);
+void godot_basis_scale_local(Basis *a, const Vector3 *s);
+void godot_basis_scale_orthogonal(Basis *a, const Vector3 *s);
+bool godot_basis_is_same(const Basis *a, const Basis *b);
+bool godot_basis_is_equal_approx(const Basis *a, const Basis *b);
+void godot_basis_from_scale(const Vector3 *s, Basis *out);
+void godot_basis_get_quaternion(const Basis *a, Quaternion *out);
+void godot_basis_set_quaternion(Basis *a, const Quaternion *q);
+void godot_basis_set_axis_angle(Basis *a, const Vector3 *axis, real_t angle);
+void godot_basis_get_euler(const Basis *a, int32_t order, Vector3 *out);
+void godot_basis_set_euler(Basis *a, const Vector3 *e, int32_t order);
+void godot_basis_lerp(const Basis *a, const Basis *b, real_t t, Basis *out);
+void godot_basis_diagonalize(Basis *a, Basis *out);
+void godot_basis_rotate_sh(const Basis *a, real_t *values);
+void godot_basis_get_axis_angle(const Basis *a, Vector3 *axis, real_t *angle);
+void godot_basis_slerp(const Basis *a, const Basis *b, real_t t, Basis *out);
+void godot_basis_inverse(const Basis *a, Basis *out);
+void godot_basis_get_rotation_quaternion(const Basis *a, Quaternion *out);
+bool godot_basis_looking_at(const Vector3 *target, const Vector3 *up, bool front, Basis *out);
+}
+
 struct [[nodiscard]] Basis {
 	static const Basis FLIP_X;
 	static const Basis FLIP_Y;

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  quaternion.cpp                                                        */
+/*  quaternion_binds.cpp                                                  */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,15 +30,12 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "quaternion.h"
-
 #include "core/math/basis.h"
+#include "core/math/quaternion.h"
 #include "core/string/ustring.h"
 
 real_t Quaternion::angle_to(const Quaternion &p_to) const {
-	real_t d = dot(p_to);
-	// acos does clamping.
-	return Math::acos(d * d * 2 - 1);
+	return godot_quaternion_angle_to(this, &p_to);
 }
 
 Vector3 Quaternion::get_euler(EulerOrder p_order) const {
@@ -49,19 +46,19 @@ Vector3 Quaternion::get_euler(EulerOrder p_order) const {
 }
 
 bool Quaternion::is_equal_approx(const Quaternion &p_quaternion) const {
-	return Math::is_equal_approx(x, p_quaternion.x) && Math::is_equal_approx(y, p_quaternion.y) && Math::is_equal_approx(z, p_quaternion.z) && Math::is_equal_approx(w, p_quaternion.w);
+	return godot_quaternion_is_equal_approx(this, &p_quaternion);
 }
 
 bool Quaternion::is_same(const Quaternion &p_quaternion) const {
-	return Math::is_same(x, p_quaternion.x) && Math::is_same(y, p_quaternion.y) && Math::is_same(z, p_quaternion.z) && Math::is_same(w, p_quaternion.w);
+	return godot_quaternion_is_same(this, &p_quaternion);
 }
 
 bool Quaternion::is_finite() const {
-	return Math::is_finite(x) && Math::is_finite(y) && Math::is_finite(z) && Math::is_finite(w);
+	return godot_quaternion_is_finite(this);
 }
 
 real_t Quaternion::length() const {
-	return Math::sqrt(length_squared());
+	return godot_quaternion_length(this);
 }
 
 void Quaternion::normalize() {
@@ -70,45 +67,38 @@ void Quaternion::normalize() {
 		WARN_PRINT("Quaternion cannot be normalized, the elements should be finite.");
 	}
 #endif // MATH_CHECKS
-	*this /= length();
+	godot_quaternion_normalize(this);
 }
 
 Quaternion Quaternion::normalized() const {
-	return *this / length();
+	Quaternion out;
+	godot_quaternion_normalized(this, &out);
+	return out;
 }
 
 bool Quaternion::is_normalized() const {
-	return Math::is_equal_approx(length_squared(), 1, (real_t)UNIT_EPSILON); //use less epsilon
+	return godot_quaternion_is_normalized(this, (real_t)UNIT_EPSILON);
 }
 
 Quaternion Quaternion::inverse() const {
 #ifdef MATH_CHECKS
 	ERR_FAIL_COND_V_MSG(!is_normalized(), Quaternion(), "The quaternion " + operator String() + " must be normalized.");
 #endif
-	return Quaternion(-x, -y, -z, w);
+	Quaternion out;
+	godot_quaternion_inverse(this, &out);
+	return out;
 }
 
 Quaternion Quaternion::log() const {
-	if (Math::abs(w) > 1 - CMP_EPSILON) {
-		// The axis is not defined near the identity and get_axis() returns the unnormalized xyz.
-		// For a normalized quaternion, xyz = axis * sin(angle / 2) and sin(x) is nearly x for the tiny angle
-		// by the Maclaurin expansion, xyz is nearly axis * angle / 2, so the log is nearly 2 * xyz.
-		return Quaternion(x * 2, y * 2, z * 2, 0);
-	}
-	Quaternion src = *this;
-	Vector3 src_v = src.get_axis() * src.get_angle();
-	return Quaternion(src_v.x, src_v.y, src_v.z, 0);
+	Quaternion out;
+	godot_quaternion_log(this, &out);
+	return out;
 }
 
 Quaternion Quaternion::exp() const {
-	Quaternion src = *this;
-	Vector3 src_v = Vector3(src.x, src.y, src.z);
-	real_t theta = src_v.length();
-	src_v = src_v.normalized();
-	if (theta < CMP_EPSILON || !src_v.is_normalized()) {
-		return Quaternion(0, 0, 0, 1);
-	}
-	return Quaternion(src_v, theta);
+	Quaternion out;
+	godot_quaternion_exp(this, (real_t)UNIT_EPSILON, &out);
+	return out;
 }
 
 // The expmap is derived from axis and angle, so it is not limited to +-360 deg, but log() makes it only within +-360 deg (the singularity)
@@ -117,18 +107,9 @@ Quaternion Quaternion::exp() const {
 // The shift is a multiple of two phases of the singularity reparameterization of the expmap (section 3.2.1): https://www.cs.cmu.edu/~spiff/moedit99/expmap.pdf
 // Both the quaternion itself and p_ln_neighbor should be relative to the same base quaternion.
 Quaternion Quaternion::get_nearest_log(const Quaternion &p_ln_neighbor) const {
-	Quaternion p_q = *this;
-	constexpr real_t PHASE = 2 * (real_t)Math::TAU;
-	constexpr real_t INV_PHASE = 1.0 / PHASE;
-	Vector3 neighbor = Vector3(p_ln_neighbor.x, p_ln_neighbor.y, p_ln_neighbor.z);
-	Vector3 axis = Vector3(p_q.x, p_q.y, p_q.z);
-	real_t angle = 2 * Math::atan2(axis.length(), p_q.w);
-	axis = axis.is_zero_approx() ? neighbor.normalized() : axis.normalized();
-	// As described above, the expmap is derived from axis and angle, so comparing the angles along the axis tells which phase (the multiple of 720 deg) p_ln_neighbor is in.
-	// The angle of p_ln_neighbor is projected onto the axis, so it is used as-is when the axes match, has less effect as they differ, and no effect when they are orthogonal.
-	real_t phases = Math::round((neighbor.dot(axis) - angle) * INV_PHASE);
-	Vector3 nearest = axis * (angle + phases * PHASE);
-	return Quaternion(nearest.x, nearest.y, nearest.z, 0);
+	Quaternion out;
+	godot_quaternion_get_nearest_log(this, &p_ln_neighbor, &out);
+	return out;
 }
 
 Quaternion Quaternion::slerp(const Quaternion &p_to, real_t p_weight) const {
@@ -136,40 +117,9 @@ Quaternion Quaternion::slerp(const Quaternion &p_to, real_t p_weight) const {
 	ERR_FAIL_COND_V_MSG(!is_normalized(), Quaternion(), "The start quaternion " + operator String() + " must be normalized.");
 	ERR_FAIL_COND_V_MSG(!p_to.is_normalized(), Quaternion(), "The end quaternion " + p_to.operator String() + " must be normalized.");
 #endif
-	Quaternion to1;
-	real_t omega, cosom, sinom, scale0, scale1;
-
-	// calc cosine
-	cosom = dot(p_to);
-
-	// adjust signs (if necessary)
-	if (cosom < 0.0f) {
-		cosom = -cosom;
-		to1 = -p_to;
-	} else {
-		to1 = p_to;
-	}
-
-	// calculate coefficients
-
-	if ((1.0f - cosom) > (real_t)CMP_EPSILON) {
-		// standard case (slerp)
-		omega = Math::acos(cosom);
-		sinom = Math::sin(omega);
-		scale0 = Math::sin((1.0 - p_weight) * omega) / sinom;
-		scale1 = Math::sin(p_weight * omega) / sinom;
-	} else {
-		// "from" and "to" quaternions are very close
-		//  ... so we can do a linear interpolation
-		scale0 = 1.0f - p_weight;
-		scale1 = p_weight;
-	}
-	// calculate final values
-	return Quaternion(
-			scale0 * x + scale1 * to1.x,
-			scale0 * y + scale1 * to1.y,
-			scale0 * z + scale1 * to1.z,
-			scale0 * w + scale1 * to1.w);
+	Quaternion out;
+	godot_quaternion_slerp(this, &p_to, p_weight, &out);
+	return out;
 }
 
 Quaternion Quaternion::slerpni(const Quaternion &p_to, real_t p_weight) const {
@@ -177,26 +127,17 @@ Quaternion Quaternion::slerpni(const Quaternion &p_to, real_t p_weight) const {
 	ERR_FAIL_COND_V_MSG(!is_normalized(), Quaternion(), "The start quaternion " + operator String() + " must be normalized.");
 	ERR_FAIL_COND_V_MSG(!p_to.is_normalized(), Quaternion(), "The end quaternion " + p_to.operator String() + " must be normalized.");
 #endif
-	const Quaternion &from = *this;
-
-	real_t dot = from.dot(p_to);
-
-	if (Math::abs(dot) > 0.9999f) {
-		return from;
-	}
-
-	real_t theta = Math::acos(dot),
-		   sinT = 1.0f / Math::sin(theta),
-		   newFactor = Math::sin(p_weight * theta) * sinT,
-		   invFactor = Math::sin((1.0f - p_weight) * theta) * sinT;
-
-	return Quaternion(invFactor * from.x + newFactor * p_to.x,
-			invFactor * from.y + newFactor * p_to.y,
-			invFactor * from.z + newFactor * p_to.z,
-			invFactor * from.w + newFactor * p_to.w);
+	Quaternion out;
+	godot_quaternion_slerpni(this, &p_to, p_weight, &out);
+	return out;
 }
 
 Quaternion Quaternion::spherical_cubic_interpolate(const Quaternion &p_b, const Quaternion &p_pre_a, const Quaternion &p_post_b, real_t p_weight) const {
+#ifndef MATH_CHECKS
+	Quaternion out;
+	godot_quaternion_spherical_cubic_interpolate(this, &p_b, &p_pre_a, &p_post_b, p_weight, (real_t)UNIT_EPSILON, &out);
+	return out;
+#else
 #ifdef MATH_CHECKS
 	ERR_FAIL_COND_V_MSG(!is_normalized(), Quaternion(), "The start quaternion " + operator String() + " must be normalized.");
 	ERR_FAIL_COND_V_MSG(!p_b.is_normalized(), Quaternion(), "The end quaternion " + p_b.operator String() + " must be normalized.");
@@ -233,10 +174,16 @@ Quaternion Quaternion::spherical_cubic_interpolate(const Quaternion &p_b, const 
 	ln.y = Math::cubic_interpolate(ln_from.y, ln_to.y, ln_pre.y, ln_post.y, p_weight);
 	ln.z = Math::cubic_interpolate(ln_from.z, ln_to.z, ln_pre.z, ln_post.z, p_weight);
 	return blend_q * ln.exp();
+#endif
 }
 
 Quaternion Quaternion::spherical_cubic_interpolate_in_time(const Quaternion &p_b, const Quaternion &p_pre_a, const Quaternion &p_post_b, real_t p_weight,
 		real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
+#ifndef MATH_CHECKS
+	Quaternion out;
+	godot_quaternion_spherical_cubic_interpolate_in_time(this, &p_b, &p_pre_a, &p_post_b, p_weight, p_b_t, p_pre_a_t, p_post_b_t, (real_t)UNIT_EPSILON, &out);
+	return out;
+#else
 #ifdef MATH_CHECKS
 	ERR_FAIL_COND_V_MSG(!is_normalized(), Quaternion(), "The start quaternion " + operator String() + " must be normalized.");
 	ERR_FAIL_COND_V_MSG(!p_b.is_normalized(), Quaternion(), "The end quaternion " + p_b.operator String() + " must be normalized.");
@@ -273,6 +220,7 @@ Quaternion Quaternion::spherical_cubic_interpolate_in_time(const Quaternion &p_b
 	ln.y = Math::cubic_interpolate_in_time(ln_from.y, ln_to.y, ln_pre.y, ln_post.y, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
 	ln.z = Math::cubic_interpolate_in_time(ln_from.z, ln_to.z, ln_pre.z, ln_post.z, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
 	return blend_q * ln.exp();
+#endif
 }
 
 Quaternion::operator String() const {
@@ -280,36 +228,20 @@ Quaternion::operator String() const {
 }
 
 Vector3 Quaternion::get_axis() const {
-	if (Math::abs(w) > 1 - CMP_EPSILON) {
-		return Vector3(x, y, z);
-	}
-	real_t r = ((real_t)1) / Math::sqrt(1 - w * w);
-	return Vector3(x * r, y * r, z * r);
+	Vector3 out;
+	godot_quaternion_get_axis(this, &out);
+	return out;
 }
 
 real_t Quaternion::get_angle() const {
-	return 2 * Math::acos(w);
+	return godot_quaternion_get_angle(this);
 }
 
 Quaternion::Quaternion(const Vector3 &p_axis, real_t p_angle) {
 #ifdef MATH_CHECKS
 	ERR_FAIL_COND_MSG(!p_axis.is_normalized(), "The axis Vector3 " + p_axis.operator String() + " must be normalized.");
 #endif
-	real_t d = p_axis.length();
-	if (d == 0) {
-		x = 0;
-		y = 0;
-		z = 0;
-		w = 0;
-	} else {
-		real_t sin_angle = Math::sin(p_angle * 0.5f);
-		real_t cos_angle = Math::cos(p_angle * 0.5f);
-		real_t s = sin_angle / d;
-		x = p_axis.x * s;
-		y = p_axis.y * s;
-		z = p_axis.z * s;
-		w = cos_angle;
-	}
+	godot_quaternion_from_axis_angle(&p_axis, p_angle, this);
 }
 
 // Euler constructor expects a vector containing the Euler angles in the format
@@ -317,24 +249,22 @@ Quaternion::Quaternion(const Vector3 &p_axis, real_t p_angle) {
 // and similar for other axes.
 // This implementation uses YXZ convention (Z is the first rotation).
 Quaternion Quaternion::from_euler(const Vector3 &p_euler) {
-	real_t half_a1 = p_euler.y * 0.5f;
-	real_t half_a2 = p_euler.x * 0.5f;
-	real_t half_a3 = p_euler.z * 0.5f;
-
-	// R = Y(a1).X(a2).Z(a3) convention for Euler angles.
-	// Conversion to quaternion as listed in https://ntrs.nasa.gov/archive/nasa/casi.ntrs.nasa.gov/19770024290.pdf (page A-6)
-	// a3 is the angle of the first rotation, following the notation in this reference.
-
-	real_t cos_a1 = Math::cos(half_a1);
-	real_t sin_a1 = Math::sin(half_a1);
-	real_t cos_a2 = Math::cos(half_a2);
-	real_t sin_a2 = Math::sin(half_a2);
-	real_t cos_a3 = Math::cos(half_a3);
-	real_t sin_a3 = Math::sin(half_a3);
-
-	return Quaternion(
-			sin_a1 * cos_a2 * sin_a3 + cos_a1 * sin_a2 * cos_a3,
-			sin_a1 * cos_a2 * cos_a3 - cos_a1 * sin_a2 * sin_a3,
-			-sin_a1 * sin_a2 * cos_a3 + cos_a1 * cos_a2 * sin_a3,
-			sin_a1 * sin_a2 * sin_a3 + cos_a1 * cos_a2 * cos_a3);
+	Quaternion out;
+	godot_quaternion_from_euler(&p_euler, &out);
+	return out;
 }
+
+Quaternion::Quaternion(const Vector3 &p_v0, const Vector3 &p_v1) {
+#ifdef MATH_CHECKS
+	ERR_FAIL_COND_MSG(p_v0.is_zero_approx() || p_v1.is_zero_approx(), "The vectors must not be zero.");
+#endif
+	godot_quaternion_from_shortest_arc(&p_v0, &p_v1, this);
+}
+
+static_assert(sizeof(Quaternion) == 4 * sizeof(real_t));
+static_assert(alignof(Quaternion) == alignof(real_t));
+static_assert(offsetof(Quaternion, x) == 0);
+
+static_assert(offsetof(Quaternion, y) == sizeof(real_t));
+static_assert(offsetof(Quaternion, z) == 2 * sizeof(real_t));
+static_assert(offsetof(Quaternion, w) == 3 * sizeof(real_t));

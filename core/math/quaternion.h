@@ -36,6 +36,33 @@
 #include "core/math/vector3.h"
 #include "core/string/ustring.h"
 
+struct Quaternion;
+
+// C ABI implemented by Rust. Aggregates cross the boundary by pointer.
+extern "C" {
+real_t godot_quaternion_length(const Quaternion *a);
+bool godot_quaternion_is_finite(const Quaternion *a);
+void godot_quaternion_get_axis(const Quaternion *a, Vector3 *out);
+real_t godot_quaternion_get_angle(const Quaternion *a);
+void godot_quaternion_normalized(const Quaternion *a, Quaternion *out);
+void godot_quaternion_log(const Quaternion *a, Quaternion *out);
+void godot_quaternion_inverse(const Quaternion *a, Quaternion *out);
+bool godot_quaternion_is_normalized(const Quaternion *a, real_t tol);
+void godot_quaternion_exp(const Quaternion *a, real_t tol, Quaternion *out);
+real_t godot_quaternion_angle_to(const Quaternion *a, const Quaternion *b);
+bool godot_quaternion_is_equal_approx(const Quaternion *a, const Quaternion *b);
+bool godot_quaternion_is_same(const Quaternion *a, const Quaternion *b);
+void godot_quaternion_get_nearest_log(const Quaternion *a, const Quaternion *b, Quaternion *out);
+void godot_quaternion_slerp(const Quaternion *a, const Quaternion *b, real_t t, Quaternion *out);
+void godot_quaternion_slerpni(const Quaternion *a, const Quaternion *b, real_t t, Quaternion *out);
+void godot_quaternion_normalize(Quaternion *a);
+void godot_quaternion_from_euler(const Vector3 *e, Quaternion *out);
+void godot_quaternion_from_axis_angle(const Vector3 *axis, real_t angle, Quaternion *out);
+void godot_quaternion_spherical_cubic_interpolate(const Quaternion *a, const Quaternion *b, const Quaternion *pre, const Quaternion *post, real_t t, real_t tol, Quaternion *out);
+void godot_quaternion_spherical_cubic_interpolate_in_time(const Quaternion *a, const Quaternion *b, const Quaternion *pre, const Quaternion *post, real_t t, real_t bt, real_t pt, real_t qt, real_t tol, Quaternion *out);
+void godot_quaternion_from_shortest_arc(const Vector3 *a, const Vector3 *b, Quaternion *out);
+}
+
 struct [[nodiscard]] Quaternion {
 	real_t x = 0.0f;
 	real_t y = 0.0f;
@@ -131,39 +158,7 @@ struct [[nodiscard]] Quaternion {
 
 	Quaternion(const Vector3 &p_axis, real_t p_angle);
 
-	Quaternion(const Vector3 &p_v0, const Vector3 &p_v1) { // Shortest arc.
-#ifdef MATH_CHECKS
-		ERR_FAIL_COND_MSG(p_v0.is_zero_approx() || p_v1.is_zero_approx(), "The vectors must not be zero.");
-#endif
-#ifdef REAL_T_IS_DOUBLE
-		constexpr real_t ALMOST_ONE = 0.999999999999999;
-#else
-		constexpr real_t ALMOST_ONE = 0.99999975f;
-#endif
-		Vector3 n0 = p_v0.normalized();
-		Vector3 n1 = p_v1.normalized();
-		real_t d = n0.dot(n1);
-		if (Math::abs(d) > ALMOST_ONE) {
-			if (d >= 0) {
-				return; // Vectors are same.
-			}
-			Vector3 axis = n0.get_any_perpendicular();
-			x = axis.x;
-			y = axis.y;
-			z = axis.z;
-			w = 0;
-		} else {
-			Vector3 c = n0.cross(n1);
-			real_t s = Math::sqrt((1.0f + d) * 2.0f);
-			real_t rs = 1.0f / s;
-
-			x = c.x * rs;
-			y = c.y * rs;
-			z = c.z * rs;
-			w = s * 0.5f;
-		}
-		normalize();
-	}
+	Quaternion(const Vector3 &p_v0, const Vector3 &p_v1);
 };
 
 real_t Quaternion::dot(const Quaternion &p_q) const {
