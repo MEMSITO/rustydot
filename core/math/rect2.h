@@ -40,6 +40,29 @@ class String;
 struct Rect2i;
 struct Transform2D;
 
+struct Rect2;
+
+// C ABI implemented by the Rust godot_math crate.
+extern "C" {
+bool godot_rect2_intersects(const Rect2 *self, const Rect2 *other, bool borders);
+bool godot_rect2_encloses(const Rect2 *self, const Rect2 *other);
+void godot_rect2_intersection(const Rect2 *self, const Rect2 *other, Rect2 *out);
+void godot_rect2_merge(const Rect2 *self, const Rect2 *other, Rect2 *out);
+bool godot_rect2_has_point(const Rect2 *self, const Vector2 *point);
+void godot_rect2_grow_individual(const Rect2 *self, real_t left, real_t top, real_t right, real_t bottom, Rect2 *out);
+void godot_rect2_expand_to(Rect2 *self, const Vector2 *point);
+bool godot_rect2_is_equal_approx(const Rect2 *self, const Rect2 *other);
+bool godot_rect2_is_same(const Rect2 *self, const Rect2 *other);
+bool godot_rect2_is_finite(const Rect2 *self);
+bool godot_rect2_intersects_transformed(const Rect2 *self, const Transform2D *transform, const Rect2 *other);
+void godot_rect2_intersection_transformed(const Rect2 *self, const Transform2D *transform, const Rect2 *other, Rect2 *out);
+bool godot_rect2_intersects_segment(const Rect2 *self, const Vector2 *from, const Vector2 *to, Vector2 *pos, Vector2 *normal);
+bool godot_rect2_intersects_ray(const Rect2 *self, const Vector2 *from, const Vector2 *dir, Vector2 *pos);
+real_t godot_rect2_distance_to(const Rect2 *self, const Vector2 *point);
+bool godot_rect2_intersects_filled_polygon(const Rect2 *self, const Vector2 *points, int count);
+void godot_rect2_from_points(const Vector2 *points, int count, Rect2 *out);
+}
+
 struct [[nodiscard]] Rect2 {
 	Point2 position;
 	Size2 size;
@@ -53,79 +76,9 @@ struct [[nodiscard]] Rect2 {
 
 	_FORCE_INLINE_ Vector2 get_center() const { return position + (size * 0.5f); }
 
-	inline bool intersects(const Rect2 &p_rect, bool p_include_borders = false) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		if (p_include_borders) {
-			if (position.x > (p_rect.position.x + p_rect.size.width)) {
-				return false;
-			}
-			if ((position.x + size.width) < p_rect.position.x) {
-				return false;
-			}
-			if (position.y > (p_rect.position.y + p_rect.size.height)) {
-				return false;
-			}
-			if ((position.y + size.height) < p_rect.position.y) {
-				return false;
-			}
-		} else {
-			if (position.x >= (p_rect.position.x + p_rect.size.width)) {
-				return false;
-			}
-			if ((position.x + size.width) <= p_rect.position.x) {
-				return false;
-			}
-			if (position.y >= (p_rect.position.y + p_rect.size.height)) {
-				return false;
-			}
-			if ((position.y + size.height) <= p_rect.position.y) {
-				return false;
-			}
-		}
+	bool intersects(const Rect2 &p_rect, bool p_include_borders = false) const;
 
-		return true;
-	}
-
-	inline real_t distance_to(const Vector2 &p_point) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		real_t dist = 0.0;
-		bool inside = true;
-
-		if (p_point.x < position.x) {
-			real_t d = position.x - p_point.x;
-			dist = d;
-			inside = false;
-		}
-		if (p_point.y < position.y) {
-			real_t d = position.y - p_point.y;
-			dist = inside ? d : MIN(dist, d);
-			inside = false;
-		}
-		if (p_point.x >= (position.x + size.x)) {
-			real_t d = p_point.x - (position.x + size.x);
-			dist = inside ? d : MIN(dist, d);
-			inside = false;
-		}
-		if (p_point.y >= (position.y + size.y)) {
-			real_t d = p_point.y - (position.y + size.y);
-			dist = inside ? d : MIN(dist, d);
-			inside = false;
-		}
-
-		if (inside) {
-			return 0;
-		} else {
-			return dist;
-		}
-	}
+	real_t distance_to(const Vector2 &p_point) const;
 
 	bool intersects_transformed(const Transform2D &p_xform, const Rect2 &p_rect) const;
 
@@ -133,16 +86,7 @@ struct [[nodiscard]] Rect2 {
 
 	bool intersects_ray(const Point2 &p_from, const Vector2 &p_dir, Point2 *r_pos = nullptr) const;
 
-	inline bool encloses(const Rect2 &p_rect) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		return (p_rect.position.x >= position.x) && (p_rect.position.y >= position.y) &&
-				((p_rect.position.x + p_rect.size.x) <= (position.x + size.x)) &&
-				((p_rect.position.y + p_rect.size.y) <= (position.y + size.y));
-	}
+	bool encloses(const Rect2 &p_rect) const;
 
 	_FORCE_INLINE_ bool has_area() const {
 		return size.x > 0.0f && size.y > 0.0f;
@@ -151,62 +95,11 @@ struct [[nodiscard]] Rect2 {
 	Rect2 intersection_transformed(const Transform2D &p_xform, const Rect2 &p_rect) const;
 
 	// Returns the intersection between two Rect2s or an empty Rect2 if there is no intersection.
-	inline Rect2 intersection(const Rect2 &p_rect) const {
-		Rect2 new_rect = p_rect;
+	Rect2 intersection(const Rect2 &p_rect) const;
 
-		if (!intersects(new_rect)) {
-			return Rect2();
-		}
+	Rect2 merge(const Rect2 &p_rect) const;
 
-		new_rect.position = p_rect.position.max(position);
-
-		Point2 p_rect_end = p_rect.position + p_rect.size;
-		Point2 end = position + size;
-
-		new_rect.size = p_rect_end.min(end) - new_rect.position;
-
-		return new_rect;
-	}
-
-	inline Rect2 merge(const Rect2 &p_rect) const { ///< return a merged rect
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		Rect2 new_rect;
-
-		new_rect.position = p_rect.position.min(position);
-
-		new_rect.size = (p_rect.position + p_rect.size).max(position + size);
-
-		new_rect.size = new_rect.size - new_rect.position; // Make relative again.
-
-		return new_rect;
-	}
-
-	inline bool has_point(const Point2 &p_point) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		if (p_point.x < position.x) {
-			return false;
-		}
-		if (p_point.y < position.y) {
-			return false;
-		}
-
-		if (p_point.x >= (position.x + size.x)) {
-			return false;
-		}
-		if (p_point.y >= (position.y + size.y)) {
-			return false;
-		}
-
-		return true;
-	}
+	bool has_point(const Point2 &p_point) const;
 
 	bool is_equal_approx(const Rect2 &p_rect) const;
 	bool is_same(const Rect2 &p_rect) const;
@@ -241,15 +134,7 @@ struct [[nodiscard]] Rect2 {
 		return grow_side(Side(p_side), p_amount);
 	}
 
-	inline Rect2 grow_individual(real_t p_left, real_t p_top, real_t p_right, real_t p_bottom) const {
-		Rect2 g = *this;
-		g.position.x -= p_left;
-		g.position.y -= p_top;
-		g.size.width += p_left + p_right;
-		g.size.height += p_top + p_bottom;
-
-		return g;
-	}
+	Rect2 grow_individual(real_t p_left, real_t p_top, real_t p_right, real_t p_bottom) const;
 
 	_FORCE_INLINE_ Rect2 expand(const Vector2 &p_vector) const {
 		Rect2 r = *this;
@@ -257,32 +142,7 @@ struct [[nodiscard]] Rect2 {
 		return r;
 	}
 
-	inline void expand_to(const Vector2 &p_vector) { // In place function for speed.
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0)) {
-			ERR_PRINT("Rect2 size is negative, this is not supported. Use Rect2.abs() to get a Rect2 with a positive size.");
-		}
-#endif
-		Vector2 begin = position;
-		Vector2 end = position + size;
-
-		if (p_vector.x < begin.x) {
-			begin.x = p_vector.x;
-		}
-		if (p_vector.y < begin.y) {
-			begin.y = p_vector.y;
-		}
-
-		if (p_vector.x > end.x) {
-			end.x = p_vector.x;
-		}
-		if (p_vector.y > end.y) {
-			end.y = p_vector.y;
-		}
-
-		position = begin;
-		size = end - begin;
-	}
+	void expand_to(const Vector2 &p_vector);
 
 	_FORCE_INLINE_ Rect2 abs() const {
 		return Rect2(position + size.minf(0), size.abs());
@@ -303,59 +163,7 @@ struct [[nodiscard]] Rect2 {
 		return support;
 	}
 
-	_FORCE_INLINE_ bool intersects_filled_polygon(const Vector2 *p_points, int p_point_count) const {
-		Vector2 center = get_center();
-		int side_plus = 0;
-		int side_minus = 0;
-		Vector2 end = position + size;
-
-		int i_f = p_point_count - 1;
-		for (int i = 0; i < p_point_count; i++) {
-			const Vector2 &a = p_points[i_f];
-			const Vector2 &b = p_points[i];
-			i_f = i;
-
-			Vector2 r = (b - a);
-			const real_t l = r.length();
-			if (l == 0.0f) {
-				continue;
-			}
-
-			// Check inside.
-			Vector2 tg = r.orthogonal();
-			const real_t s = tg.dot(center) - tg.dot(a);
-			if (s < 0.0f) {
-				side_plus++;
-			} else {
-				side_minus++;
-			}
-
-			// Check ray box.
-			r /= l;
-			Vector2 ir(1.0f / r.x, 1.0f / r.y);
-
-			// lb is the corner of AABB with minimal coordinates - left bottom, rt is maximal corner
-			// r.org is origin of ray
-			Vector2 t13 = (position - a) * ir;
-			Vector2 t24 = (end - a) * ir;
-
-			const real_t tmin = MAX(MIN(t13.x, t24.x), MIN(t13.y, t24.y));
-			const real_t tmax = MIN(MAX(t13.x, t24.x), MAX(t13.y, t24.y));
-
-			// if tmax < 0, ray (line) is intersecting AABB, but the whole AABB is behind us
-			if (tmax < 0 || tmin > tmax || tmin >= l) {
-				continue;
-			}
-
-			return true;
-		}
-
-		if (side_plus * side_minus == 0) {
-			return true; // All inside.
-		} else {
-			return false;
-		}
-	}
+	bool intersects_filled_polygon(const Vector2 *p_points, int p_point_count) const;
 
 	_FORCE_INLINE_ void set_end(const Vector2 &p_end) {
 		size = p_end - position;
@@ -376,29 +184,7 @@ struct [[nodiscard]] Rect2 {
 		return hash_fmix32(h);
 	}
 
-	static Rect2 from_points(const Vector2 *p_points, int p_point_count) {
-		Rect2 result;
-		ERR_FAIL_NULL_V_MSG(p_points, result, "The pointer of points passed in is invalid.");
-		ERR_FAIL_COND_V_MSG(p_point_count <= 0, result, "The number of points passed in is invalid.");
-		result.position = p_points[0];
-		Vector2 end = result.position;
-		for (int i = 1; i < p_point_count; i++) {
-			const Vector2 &p = p_points[i];
-
-			if (p.x < result.position.x) {
-				result.position.x = p.x;
-			} else if (p.x > end.x) {
-				end.x = p.x;
-			}
-			if (p.y < result.position.y) {
-				result.position.y = p.y;
-			} else if (p.y > end.y) {
-				end.y = p.y;
-			}
-		}
-		result.size = end - result.position;
-		return result;
-	}
+	static Rect2 from_points(const Vector2 *p_points, int p_point_count);
 
 	Rect2() = default;
 	constexpr Rect2(real_t p_x, real_t p_y, real_t p_width, real_t p_height) :

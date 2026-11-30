@@ -37,7 +37,51 @@
 #include "core/math/vector2.h"
 #include "core/templates/vector.h"
 
+#include <cstddef>
+
 class String;
+
+struct Transform2D;
+
+// C ABI implemented by the Rust godot_math crate.
+extern "C" {
+void godot_transform_2d_invert(Transform2D *self);
+void godot_transform_2d_affine_invert(Transform2D *self);
+void godot_transform_2d_orthonormalize(Transform2D *self);
+void godot_transform_2d_inverse(const Transform2D *self, Transform2D *out);
+void godot_transform_2d_orthonormalized(const Transform2D *self, Transform2D *out);
+real_t godot_transform_2d_get_skew(const Transform2D *self);
+real_t godot_transform_2d_get_rotation(const Transform2D *self);
+real_t godot_transform_2d_determinant(const Transform2D *self);
+bool godot_transform_2d_is_conformal(const Transform2D *self);
+bool godot_transform_2d_is_finite(const Transform2D *self);
+bool godot_transform_2d_is_equal_approx(const Transform2D *self, const Transform2D *other);
+bool godot_transform_2d_is_same(const Transform2D *self, const Transform2D *other);
+void godot_transform_2d_get_scale(const Transform2D *self, Vector2 *out);
+void godot_transform_2d_set_rotation(Transform2D *self, real_t angle);
+void godot_transform_2d_set_skew(Transform2D *self, real_t angle);
+void godot_transform_2d_rotate(Transform2D *self, real_t angle);
+void godot_transform_2d_set_scale(Transform2D *self, const Vector2 *value);
+void godot_transform_2d_scale(Transform2D *self, const Vector2 *value);
+void godot_transform_2d_scale_basis(Transform2D *self, const Vector2 *value);
+void godot_transform_2d_translate_local(Transform2D *self, const Vector2 *value);
+void godot_transform_2d_scaled(const Transform2D *self, const Vector2 *value, Transform2D *out);
+void godot_transform_2d_scaled_local(const Transform2D *self, const Vector2 *value, Transform2D *out);
+void godot_transform_2d_translated(const Transform2D *self, const Vector2 *value, Transform2D *out);
+void godot_transform_2d_translated_local(const Transform2D *self, const Vector2 *value, Transform2D *out);
+void godot_transform_2d_looking_at(const Transform2D *self, const Vector2 *value, Transform2D *out);
+void godot_transform_2d_rotated(const Transform2D *self, real_t angle, Transform2D *out);
+void godot_transform_2d_rotated_local(const Transform2D *self, real_t angle, Transform2D *out);
+void godot_transform_2d_untranslated(const Transform2D *self, Transform2D *out);
+void godot_transform_2d_multiply(const Transform2D *self, const Transform2D *other, Transform2D *out);
+void godot_transform_2d_interpolate_with(const Transform2D *self, const Transform2D *other, real_t weight, Transform2D *out);
+void godot_transform_2d_from_rotation(real_t rotation, const Vector2 *position, Transform2D *out);
+void godot_transform_2d_from_components(real_t rotation, const Vector2 *scale, real_t skew, const Vector2 *position, Transform2D *out);
+void godot_transform_2d_xform_rect(const Transform2D *self, const Rect2 *rect, Rect2 *out);
+void godot_transform_2d_xform_array(const Transform2D *self, const Vector2 *points, size_t count, Vector2 *out);
+void godot_transform_2d_xform_rect_inv(const Transform2D *self, const Rect2 *rect, Rect2 *out);
+void godot_transform_2d_xform_inv_array(const Transform2D *self, const Vector2 *points, size_t count, Vector2 *out);
+}
 
 struct [[nodiscard]] Transform2D {
 	// WARNING: The basis of Transform2D is stored differently from Basis.
@@ -130,10 +174,10 @@ struct [[nodiscard]] Transform2D {
 	_FORCE_INLINE_ Vector2 basis_xform_inv(const Vector2 &p_vec) const;
 	_FORCE_INLINE_ Vector2 xform(const Vector2 &p_vec) const;
 	_FORCE_INLINE_ Vector2 xform_inv(const Vector2 &p_vec) const;
-	_FORCE_INLINE_ Rect2 xform(const Rect2 &p_rect) const;
-	_FORCE_INLINE_ Rect2 xform_inv(const Rect2 &p_rect) const;
-	_FORCE_INLINE_ Vector<Vector2> xform(const Vector<Vector2> &p_array) const;
-	_FORCE_INLINE_ Vector<Vector2> xform_inv(const Vector<Vector2> &p_array) const;
+	Rect2 xform(const Rect2 &p_rect) const;
+	Rect2 xform_inv(const Rect2 &p_rect) const;
+	Vector<Vector2> xform(const Vector<Vector2> &p_array) const;
+	Vector<Vector2> xform_inv(const Vector<Vector2> &p_array) const;
 
 	explicit operator String() const;
 
@@ -228,19 +272,6 @@ Vector2 Transform2D::xform_inv(const Vector2 &p_vec) const {
 			columns[1].dot(v));
 }
 
-Rect2 Transform2D::xform(const Rect2 &p_rect) const {
-	Vector2 x = columns[0] * p_rect.size.x;
-	Vector2 y = columns[1] * p_rect.size.y;
-	Vector2 pos = xform(p_rect.position);
-
-	Rect2 new_rect;
-	new_rect.position = pos;
-	new_rect.expand_to(pos + x);
-	new_rect.expand_to(pos + y);
-	new_rect.expand_to(pos + x + y);
-	return new_rect;
-}
-
 void Transform2D::set_rotation_and_scale(real_t p_rot, const Size2 &p_scale) {
 	columns[0][0] = Math::cos(p_rot) * p_scale.x;
 	columns[1][1] = Math::cos(p_rot) * p_scale.y;
@@ -253,47 +284,4 @@ void Transform2D::set_rotation_scale_and_skew(real_t p_rot, const Size2 &p_scale
 	columns[1][1] = Math::cos(p_rot + p_skew) * p_scale.y;
 	columns[1][0] = -Math::sin(p_rot + p_skew) * p_scale.y;
 	columns[0][1] = Math::sin(p_rot) * p_scale.x;
-}
-
-Rect2 Transform2D::xform_inv(const Rect2 &p_rect) const {
-	Vector2 ends[4] = {
-		xform_inv(p_rect.position),
-		xform_inv(Vector2(p_rect.position.x, p_rect.position.y + p_rect.size.y)),
-		xform_inv(Vector2(p_rect.position.x + p_rect.size.x, p_rect.position.y + p_rect.size.y)),
-		xform_inv(Vector2(p_rect.position.x + p_rect.size.x, p_rect.position.y))
-	};
-
-	Rect2 new_rect;
-	new_rect.position = ends[0];
-	new_rect.expand_to(ends[1]);
-	new_rect.expand_to(ends[2]);
-	new_rect.expand_to(ends[3]);
-
-	return new_rect;
-}
-
-Vector<Vector2> Transform2D::xform(const Vector<Vector2> &p_array) const {
-	Vector<Vector2> array;
-	array.resize(p_array.size());
-
-	const Vector2 *r = p_array.ptr();
-	Vector2 *w = array.ptrw();
-
-	for (int i = 0; i < p_array.size(); ++i) {
-		w[i] = xform(r[i]);
-	}
-	return array;
-}
-
-Vector<Vector2> Transform2D::xform_inv(const Vector<Vector2> &p_array) const {
-	Vector<Vector2> array;
-	array.resize(p_array.size());
-
-	const Vector2 *r = p_array.ptr();
-	Vector2 *w = array.ptrw();
-
-	for (int i = 0; i < p_array.size(); ++i) {
-		w[i] = xform_inv(r[i]);
-	}
-	return array;
 }

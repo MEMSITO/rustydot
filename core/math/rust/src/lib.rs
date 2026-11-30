@@ -44,3 +44,6 @@ pub mod random_pcg;
 pub mod face3;
 pub mod geometry_2d;
 pub mod geometry_3d;
+pub mod rect2;
+pub mod rect2i;
+pub mod transform_2d;
