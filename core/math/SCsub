@@ -6,10 +6,8 @@ import subprocess
 
 Import("env")
 
-# 1. Собираем оставшиеся .cpp файлы модуля math
 env.add_source_files(env.core_sources, "*.cpp")
 
-# 2. Настраиваем и собираем Rust-крейт godot_math
 rust_dir = Dir("rust").srcnode().abspath
 cargo_manifest = os.path.join(rust_dir, "Cargo.toml")
 target_dir = os.path.join(rust_dir, "target")
@@ -38,10 +36,8 @@ rust_sources = [cargo_manifest] + [
 rust_lib = env.Command(rust_lib_path, rust_sources, build_rust_math)
 env.AlwaysBuild(rust_lib)
 
-# 3. Линкуем статическую библиотеку Rust в бинарник Godot
 env.Append(LIBS=[File(rust_lib_path)])
 
-# На Windows и POSIX Rust staticlib требует системные библиотеки (ws2_32, userenv, ntdll / pthread, dl, m)
 if env["platform"] == "windows":
     env.Append(LIBS=["ws2_32", "userenv", "ntdll", "bcrypt"])
 elif env["platform"] in ["linuxbsd", "macos"]:

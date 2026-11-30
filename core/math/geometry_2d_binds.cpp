@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  geometry_2d.cpp                                                       */
+/*  geometry_2d_binds.cpp                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,8 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "geometry_2d.h"
-
+#include "core/math/geometry_2d.h"
 #include "core/math/math_funcs_binary.h"
 
 GODOT_GCC_WARNING_PUSH_AND_IGNORE("-Walloc-zero")
@@ -132,121 +131,33 @@ struct _AtlasWorkRect {
 	_FORCE_INLINE_ bool operator<(const _AtlasWorkRect &p_r) const { return s.width > p_r.s.width; }
 };
 
-struct _AtlasWorkRectResult {
-	Vector<_AtlasWorkRect> result;
-	int max_w = 0;
-	int max_h = 0;
-};
-
 void Geometry2D::make_atlas(const Vector<Size2i> &p_rects, Vector<Point2i> &r_result, Size2i &r_size) {
-	// Super simple, almost brute force scanline stacking fitter.
-	// It's pretty basic for now, but it tries to make sure that the aspect ratio of the
-	// resulting atlas is somehow square. This is necessary because video cards have limits
-	// on texture size (usually 2048 or 4096), so the squarer a texture, the more the chances
-	// that it will work in every hardware.
-	// For example, it will prioritize a 1024x1024 atlas (works everywhere) instead of a
-	// 256x8192 atlas (won't work anywhere).
-
 	ERR_FAIL_COND(p_rects.is_empty());
 	for (int i = 0; i < p_rects.size(); i++) {
-		ERR_FAIL_COND(p_rects[i].width <= 0);
-		ERR_FAIL_COND(p_rects[i].height <= 0);
+		ERR_FAIL_COND(p_rects[i].width <= 0 || p_rects[i].height <= 0);
+		ERR_FAIL_COND(p_rects[i].width > 4096);
 	}
-
 	Vector<_AtlasWorkRect> wrects;
-	wrects.resize(p_rects.size());
+	ERR_FAIL_COND(wrects.resize(p_rects.size()) != OK);
 	for (int i = 0; i < p_rects.size(); i++) {
 		wrects.write[i].s = p_rects[i];
 		wrects.write[i].idx = i;
 	}
-	wrects.sort();
-	int widest = wrects[0].s.width;
-
-	Vector<_AtlasWorkRectResult> results;
-
-	for (int i = 0; i <= 12; i++) {
-		int w = 1 << i;
-		int max_h = 0;
-		int max_w = 0;
-		if (w < widest) {
-			continue;
-		}
-
-		Vector<int> hmax;
-		hmax.resize(w);
-		for (int j = 0; j < w; j++) {
-			hmax.write[j] = 0;
-		}
-
-		// Place them.
-		int ofs = 0;
-		int limit_h = 0;
-		for (int j = 0; j < wrects.size(); j++) {
-			if (ofs + wrects[j].s.width > w) {
-				ofs = 0;
-			}
-
-			int from_y = 0;
-			for (int k = 0; k < wrects[j].s.width; k++) {
-				if (hmax[ofs + k] > from_y) {
-					from_y = hmax[ofs + k];
-				}
-			}
-
-			wrects.write[j].p.x = ofs;
-			wrects.write[j].p.y = from_y;
-			int end_h = from_y + wrects[j].s.height;
-			int end_w = ofs + wrects[j].s.width;
-			if (ofs == 0) {
-				limit_h = end_h;
-			}
-
-			for (int k = 0; k < wrects[j].s.width; k++) {
-				hmax.write[ofs + k] = end_h;
-			}
-
-			if (end_h > max_h) {
-				max_h = end_h;
-			}
-
-			if (end_w > max_w) {
-				max_w = end_w;
-			}
-
-			if (ofs == 0 || end_h > limit_h) { // While h limit not reached, keep stacking.
-				ofs += wrects[j].s.width;
-			}
-		}
-
-		_AtlasWorkRectResult result;
-		result.result = wrects;
-		result.max_h = max_h;
-		result.max_w = max_w;
-		results.push_back(result);
+	wrects.sort(); // Preserve the original ordering of rectangles with equal widths.
+	Vector<Size2i> sorted_sizes;
+	Vector<Point2i> sorted_positions;
+	ERR_FAIL_COND(sorted_sizes.resize(wrects.size()) != OK);
+	ERR_FAIL_COND(sorted_positions.resize(wrects.size()) != OK);
+	for (int i = 0; i < wrects.size(); i++) {
+		sorted_sizes.write[i] = wrects[i].s;
 	}
-
-	// Find the result with the best aspect ratio.
-
-	int best = -1;
-	real_t best_aspect = 1e20;
-
-	for (int i = 0; i < results.size(); i++) {
-		real_t h = Math::next_power_of_2((uint32_t)results[i].max_h);
-		real_t w = Math::next_power_of_2((uint32_t)results[i].max_w);
-		real_t aspect = h > w ? h / w : w / h;
-		if (aspect < best_aspect) {
-			best = i;
-			best_aspect = aspect;
-		}
+	Size2i size;
+	ERR_FAIL_COND(!godot_geometry_2d_make_atlas(sorted_sizes.ptr(), sorted_sizes.size(), sorted_positions.ptrw(), &size));
+	ERR_FAIL_COND(r_result.resize(p_rects.size()) != OK);
+	for (int i = 0; i < wrects.size(); i++) {
+		r_result.write[wrects[i].idx] = sorted_positions[i];
 	}
-
-	r_result.resize(p_rects.size());
-
-	for (int i = 0; i < p_rects.size(); i++) {
-		r_result.write[results[best].result[i].idx] = results[best].result[i].p;
-	}
-
-	r_size = Size2(results[best].max_w, results[best].max_h);
+	r_size = size;
 }
 
 Vector<Vector<Point2>> Geometry2D::_polypaths_do_operation(PolyBooleanOperation p_op, const Vector<Point2> &p_polypath_a, const Vector<Point2> &p_polypath_b, bool p_is_a_open) {

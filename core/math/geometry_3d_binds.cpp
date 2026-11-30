@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  geometry_3d.cpp                                                       */
+/*  geometry_3d_binds.cpp                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,105 +30,11 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "geometry_3d.h"
-
+#include "core/math/geometry_3d.h"
 #include "core/templates/hash_map.h"
 
 void Geometry3D::get_closest_points_between_segments(const Vector3 &p_p0, const Vector3 &p_p1, const Vector3 &p_q0, const Vector3 &p_q1, Vector3 &r_ps, Vector3 &r_qt) {
-	// Based on David Eberly's Computation of Distance Between Line Segments algorithm.
-
-	Vector3 p = p_p1 - p_p0;
-	Vector3 q = p_q1 - p_q0;
-	Vector3 r = p_p0 - p_q0;
-
-	real_t a = p.dot(p);
-	real_t b = p.dot(q);
-	real_t c = q.dot(q);
-	real_t d = p.dot(r);
-	real_t e = q.dot(r);
-
-	real_t s = 0.0f;
-	real_t t = 0.0f;
-
-	real_t det = a * c - b * b;
-	if (det > CMP_EPSILON) {
-		// Non-parallel segments
-		real_t bte = b * e;
-		real_t ctd = c * d;
-
-		if (bte <= ctd) {
-			// s <= 0.0f
-			if (e <= 0.0f) {
-				// t <= 0.0f
-				s = (-d >= a ? 1 : (-d > 0.0f ? -d / a : 0.0f));
-				t = 0.0f;
-			} else if (e < c) {
-				// 0.0f < t < 1
-				s = 0.0f;
-				t = e / c;
-			} else {
-				// t >= 1
-				s = (b - d >= a ? 1 : (b - d > 0.0f ? (b - d) / a : 0.0f));
-				t = 1;
-			}
-		} else {
-			// s > 0.0f
-			s = bte - ctd;
-			if (s >= det) {
-				// s >= 1
-				if (b + e <= 0.0f) {
-					// t <= 0.0f
-					s = (-d <= 0.0f ? 0.0f : (-d < a ? -d / a : 1));
-					t = 0.0f;
-				} else if (b + e < c) {
-					// 0.0f < t < 1
-					s = 1;
-					t = (b + e) / c;
-				} else {
-					// t >= 1
-					s = (b - d <= 0.0f ? 0.0f : (b - d < a ? (b - d) / a : 1));
-					t = 1;
-				}
-			} else {
-				// 0.0f < s < 1
-				real_t ate = a * e;
-				real_t btd = b * d;
-
-				if (ate <= btd) {
-					// t <= 0.0f
-					s = (-d <= 0.0f ? 0.0f : (-d >= a ? 1 : -d / a));
-					t = 0.0f;
-				} else {
-					// t > 0.0f
-					t = ate - btd;
-					if (t >= det) {
-						// t >= 1
-						s = (b - d <= 0.0f ? 0.0f : (b - d >= a ? 1 : (b - d) / a));
-						t = 1;
-					} else {
-						// 0.0f < t < 1
-						s /= det;
-						t /= det;
-					}
-				}
-			}
-		}
-	} else {
-		// Parallel segments
-		if (e <= 0.0f) {
-			s = (-d <= 0.0f ? 0.0f : (-d >= a ? 1 : -d / a));
-			t = 0.0f;
-		} else if (e >= c) {
-			s = (b - d <= 0.0f ? 0.0f : (b - d >= a ? 1 : (b - d) / a));
-			t = 1;
-		} else {
-			s = 0.0f;
-			t = e / c;
-		}
-	}
-
-	r_ps = (1 - s) * p_p0 + s * p_p1;
-	r_qt = (1 - t) * p_q0 + t * p_q1;
+	godot_geometry_3d_get_closest_points_between_segments(&p_p0, &p_p1, &p_q0, &p_q1, &r_ps, &r_qt);
 }
 
 real_t Geometry3D::get_closest_distance_between_segments(const Vector3 &p_p0, const Vector3 &p_p1, const Vector3 &p_q0, const Vector3 &p_q1) {
@@ -861,127 +767,26 @@ Vector<Vector3> Geometry3D::compute_convex_mesh_points(const Plane *p_planes, in
 	return points;
 }
 
-#define square(m_s) ((m_s) * (m_s))
-#define BIG_VAL 1e20
-
-/* dt of 1d function using squared distance */
-static void edt(float *p_f, int p_stride, int p_n) {
-	float *d = (float *)alloca(sizeof(float) * p_n + sizeof(int) * p_n + sizeof(float) * (p_n + 1));
-	int *v = reinterpret_cast<int *>(&(d[p_n]));
-	float *z = reinterpret_cast<float *>(&v[p_n]);
-
-	int k = 0;
-	v[0] = 0;
-	z[0] = -BIG_VAL;
-	z[1] = +BIG_VAL;
-	for (int q = 1; q <= p_n - 1; q++) {
-		float s = ((p_f[q * p_stride] + square(q)) - (p_f[v[k] * p_stride] + square(v[k]))) / (2 * q - 2 * v[k]);
-		while (s <= z[k]) {
-			k--;
-			s = ((p_f[q * p_stride] + square(q)) - (p_f[v[k] * p_stride] + square(v[k]))) / (2 * q - 2 * v[k]);
-		}
-		k++;
-		v[k] = q;
-
-		z[k] = s;
-		z[k + 1] = +BIG_VAL;
-	}
-
-	k = 0;
-	for (int q = 0; q <= p_n - 1; q++) {
-		while (z[k + 1] < q) {
-			k++;
-		}
-		d[q] = square(q - v[k]) + p_f[v[k] * p_stride];
-	}
-
-	for (int i = 0; i < p_n; i++) {
-		p_f[i * p_stride] = d[i];
-	}
-}
-
-#undef square
-
 Vector<uint32_t> Geometry3D::generate_edf(const Vector<bool> &p_voxels, const Vector3i &p_size, bool p_negative) {
-	uint32_t float_count = p_size.x * p_size.y * p_size.z;
-
-	ERR_FAIL_COND_V((uint32_t)p_voxels.size() != float_count, Vector<uint32_t>());
-
-	float *work_memory = memnew_arr(float, float_count);
-	for (uint32_t i = 0; i < float_count; i++) {
-		work_memory[i] = BIG_VAL;
-	}
-
-	uint32_t y_mult = p_size.x;
-	uint32_t z_mult = y_mult * p_size.y;
-
-	//plot solid cells
-	{
-		const bool *voxr = p_voxels.ptr();
-		for (uint32_t i = 0; i < float_count; i++) {
-			bool plot = voxr[i];
-			if (p_negative) {
-				plot = !plot;
-			}
-			if (plot) {
-				work_memory[i] = 0;
-			}
-		}
-	}
-
-	//process in each direction
-
-	//xy->z
-
-	for (int i = 0; i < p_size.x; i++) {
-		for (int j = 0; j < p_size.y; j++) {
-			edt(&work_memory[i + j * y_mult], z_mult, p_size.z);
-		}
-	}
-
-	//xz->y
-
-	for (int i = 0; i < p_size.x; i++) {
-		for (int j = 0; j < p_size.z; j++) {
-			edt(&work_memory[i + j * z_mult], y_mult, p_size.y);
-		}
-	}
-
-	//yz->x
-	for (int i = 0; i < p_size.y; i++) {
-		for (int j = 0; j < p_size.z; j++) {
-			edt(&work_memory[i * y_mult + j * z_mult], 1, p_size.x);
-		}
-	}
-
+	ERR_FAIL_COND_V(p_size.x <= 0 || p_size.y <= 0 || p_size.z <= 0, Vector<uint32_t>());
+	const uint64_t xy = uint64_t(p_size.x) * uint64_t(p_size.y);
+	ERR_FAIL_COND_V(xy > UINT32_MAX / uint64_t(p_size.z), Vector<uint32_t>());
+	const uint64_t count = xy * uint64_t(p_size.z);
+	ERR_FAIL_COND_V(count != uint64_t(p_voxels.size()) || count > INT32_MAX, Vector<uint32_t>());
 	Vector<uint32_t> ret;
-	ret.resize(float_count);
-	{
-		uint32_t *w = ret.ptrw();
-		for (uint32_t i = 0; i < float_count; i++) {
-			w[i] = uint32_t(Math::sqrt(work_memory[i]));
-		}
+	if (ret.resize(count) != OK) {
+		return Vector<uint32_t>();
 	}
-
-	memdelete_arr(work_memory);
-
+	godot_geometry_3d_generate_edf(p_voxels.ptr(), count, p_size.x, p_size.y, p_size.z, p_negative, ret.ptrw());
 	return ret;
 }
 
-#undef BIG_VAL
-
 Vector<int8_t> Geometry3D::generate_sdf8(const Vector<uint32_t> &p_positive, const Vector<uint32_t> &p_negative) {
 	ERR_FAIL_COND_V(p_positive.size() != p_negative.size(), Vector<int8_t>());
-	Vector<int8_t> sdf8;
-	int s = p_positive.size();
-	sdf8.resize(s);
-
-	const uint32_t *rpos = p_positive.ptr();
-	const uint32_t *rneg = p_negative.ptr();
-	int8_t *wsdf = sdf8.ptrw();
-	for (int i = 0; i < s; i++) {
-		int32_t diff = int32_t(rpos[i]) - int32_t(rneg[i]);
-		wsdf[i] = CLAMP(diff, -128, 127);
+	Vector<int8_t> ret;
+	if (ret.resize(p_positive.size()) != OK) {
+		return Vector<int8_t>();
 	}
-	return sdf8;
+	godot_geometry_3d_generate_sdf8(p_positive.ptr(), p_negative.ptr(), p_positive.size(), ret.ptrw());
+	return ret;
 }

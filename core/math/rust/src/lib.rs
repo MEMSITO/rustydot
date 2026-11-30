@@ -41,3 +41,6 @@ pub mod vector4;
 pub mod vector4i;
 pub mod math_funcs;
 pub mod random_pcg;
+pub mod face3;
+pub mod geometry_2d;
+pub mod geometry_3d;
