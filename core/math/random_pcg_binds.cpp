@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  random_pcg.cpp                                                        */
+/*  random_pcg_binds.cpp                                                  */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,21 +30,33 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "random_pcg.h"
-
+#include "core/math/random_pcg.h"
 #include "core/os/os.h"
 #include "core/templates/vector.h"
+
+static_assert(sizeof(int) == sizeof(int32_t), "Godot int must match Rust i32");
+static_assert(sizeof(pcg32_random_t) == 2 * sizeof(uint64_t), "pcg32_random_t ABI mismatch with Rust Pcg32");
 
 RandomPCG::RandomPCG(uint64_t p_seed, uint64_t p_inc) :
 		pcg(),
 		current_inc(p_inc) {
+	// The Rust side mutates this object in place through a pointer (see random_pcg.rs).
+	// The layout must be exactly { pcg32_random_t pcg; uint64_t current_seed; uint64_t current_inc; }.
+	// The checks live here because the members are private.
+	static_assert(sizeof(RandomPCG) == 32, "RandomPCG ABI mismatch with Rust");
+	static_assert(offsetof(RandomPCG, pcg) == 0, "RandomPCG ABI mismatch with Rust");
+	static_assert(offsetof(RandomPCG, current_seed) == 16, "RandomPCG ABI mismatch with Rust");
+	static_assert(offsetof(RandomPCG, current_inc) == 24, "RandomPCG ABI mismatch with Rust");
+
 	seed(p_seed);
 }
 
+// Depends on OS, which is still a C++ singleton, so it remains here.
 void RandomPCG::randomize() {
 	seed(((uint64_t)OS::get_singleton()->get_unix_time() + OS::get_singleton()->get_ticks_usec()) * pcg.state + PCG_DEFAULT_INC_64);
 }
 
+// Depends on Vector and vformat, which are still C++ types, so it remains here.
 int64_t RandomPCG::rand_weighted(const Vector<float> &p_weights) {
 	ERR_FAIL_COND_V_MSG(p_weights.is_empty(), -1, "Weights array is empty.");
 	int64_t weights_size = p_weights.size();
@@ -71,27 +83,15 @@ int64_t RandomPCG::rand_weighted(const Vector<float> &p_weights) {
 	return -1;
 }
 
+// Implemented in Rust.
 double RandomPCG::random(double p_from, double p_to) {
-	return randd() * (p_to - p_from) + p_from;
+	return godot_random_pcg_random_d(this, p_from, p_to);
 }
 
 float RandomPCG::random(float p_from, float p_to) {
-	return randf() * (p_to - p_from) + p_from;
+	return godot_random_pcg_random_f(this, p_from, p_to);
 }
 
 int RandomPCG::random(int p_from, int p_to) {
-	if (p_from == p_to) {
-		return p_from;
-	}
-
-	int64_t min = MIN(p_from, p_to);
-	int64_t max = MAX(p_from, p_to);
-	uint32_t diff = static_cast<uint32_t>(max - min);
-
-	if (diff == UINT32_MAX) {
-		// Can't add 1 to max uint32_t value for inclusive range, so call rand without passing bounds.
-		return static_cast<int64_t>(rand()) + min;
-	}
-
-	return static_cast<int64_t>(rand(diff + 1U)) + min;
+	return godot_random_pcg_random_i(this, p_from, p_to);
 }

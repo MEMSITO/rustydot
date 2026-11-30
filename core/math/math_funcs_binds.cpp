@@ -36,8 +36,6 @@
 
 static_assert(sizeof(int) == sizeof(int32_t), "Godot int must match Rust i32");
 
-// Random number generation depends on RandomPCG, which is still a C++ class,
-// so it remains here.
 static RandomPCG default_rand;
 
 uint32_t Math::rand_from_seed(uint64_t *p_seed) {

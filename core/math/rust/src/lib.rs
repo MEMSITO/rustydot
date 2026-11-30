@@ -40,3 +40,4 @@ pub mod vector3i;
 pub mod vector4;
 pub mod vector4i;
 pub mod math_funcs;
+pub mod random_pcg;
