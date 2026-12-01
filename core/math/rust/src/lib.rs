@@ -49,3 +49,6 @@ pub mod rect2i;
 pub mod transform_2d;
 pub mod quaternion;
 pub mod basis;
+pub mod a_star;
+pub mod a_star_grid_2d;
+pub mod transform_3d;

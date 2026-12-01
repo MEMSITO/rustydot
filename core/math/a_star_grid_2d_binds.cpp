@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  a_star_grid_2d.cpp                                                    */
+/*  a_star_grid_2d_binds.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,35 +30,26 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "a_star_grid_2d.h"
-#include "a_star_grid_2d.compat.inc"
-
+#include "core/math/a_star_grid_2d.compat.inc"
+#include "core/math/a_star_grid_2d.h"
+#include "core/math/a_star_rust.h"
 #include "core/object/class_db.h"
 #include "core/variant/typed_array.h"
 
 static real_t heuristic_euclidean(const Vector2i &p_from, const Vector2i &p_to) {
-	real_t dx = (real_t)Math::abs(p_to.x - p_from.x);
-	real_t dy = (real_t)Math::abs(p_to.y - p_from.y);
-	return (real_t)Math::sqrt(dx * dx + dy * dy);
+	return godot_astar_grid_heuristic(0, p_from.x, p_from.y, p_to.x, p_to.y);
 }
 
 static real_t heuristic_manhattan(const Vector2i &p_from, const Vector2i &p_to) {
-	real_t dx = (real_t)Math::abs(p_to.x - p_from.x);
-	real_t dy = (real_t)Math::abs(p_to.y - p_from.y);
-	return dx + dy;
+	return godot_astar_grid_heuristic(1, p_from.x, p_from.y, p_to.x, p_to.y);
 }
 
 static real_t heuristic_octile(const Vector2i &p_from, const Vector2i &p_to) {
-	real_t dx = (real_t)Math::abs(p_to.x - p_from.x);
-	real_t dy = (real_t)Math::abs(p_to.y - p_from.y);
-	real_t F = Math::SQRT2 - 1;
-	return (dx < dy) ? F * dx + dy : F * dy + dx;
+	return godot_astar_grid_heuristic(2, p_from.x, p_from.y, p_to.x, p_to.y);
 }
 
 static real_t heuristic_chebyshev(const Vector2i &p_from, const Vector2i &p_to) {
-	real_t dx = (real_t)Math::abs(p_to.x - p_from.x);
-	real_t dy = (real_t)Math::abs(p_to.y - p_from.y);
-	return MAX(dx, dy);
+	return godot_astar_grid_heuristic(3, p_from.x, p_from.y, p_to.x, p_to.y);
 }
 
 static real_t (*heuristics[AStarGrid2D::HEURISTIC_MAX])(const Vector2i &, const Vector2i &) = { heuristic_euclidean, heuristic_manhattan, heuristic_octile, heuristic_chebyshev };
@@ -273,317 +264,59 @@ void AStarGrid2D::fill_weight_scale_region(const Rect2i &p_region, real_t p_weig
 }
 
 AStarGrid2D::Point *AStarGrid2D::_jump(Point *p_from, Point *p_to) {
-	int32_t from_x = p_from->id.x;
-	int32_t from_y = p_from->id.y;
-
-	int32_t to_x = p_to->id.x;
-	int32_t to_y = p_to->id.y;
-
-	int32_t dx = to_x - from_x;
-	int32_t dy = to_y - from_y;
-
-	if (diagonal_mode == DIAGONAL_MODE_ALWAYS || diagonal_mode == DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE) {
-		if (dx == 0 || dy == 0) {
-			return _forced_successor(to_x, to_y, dx, dy);
-		}
-
-		while (_is_walkable(to_x, to_y) && (diagonal_mode == DIAGONAL_MODE_ALWAYS || _is_walkable(to_x, to_y - dy) || _is_walkable(to_x - dx, to_y))) {
-			if (end->id.x == to_x && end->id.y == to_y) {
-				return end;
-			}
-
-			if ((_is_walkable(to_x - dx, to_y + dy) && !_is_walkable(to_x - dx, to_y)) || (_is_walkable(to_x + dx, to_y - dy) && !_is_walkable(to_x, to_y - dy))) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			if (_forced_successor(to_x + dx, to_y, dx, 0) != nullptr || _forced_successor(to_x, to_y + dy, 0, dy) != nullptr) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			to_x += dx;
-			to_y += dy;
-		}
-
-	} else if (diagonal_mode == DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES) {
-		if (dx == 0 || dy == 0) {
-			return _forced_successor(from_x, from_y, dx, dy, true);
-		}
-
-		while (_is_walkable(to_x, to_y) && _is_walkable(to_x, to_y - dy) && _is_walkable(to_x - dx, to_y)) {
-			if (end->id.x == to_x && end->id.y == to_y) {
-				return end;
-			}
-
-			if ((_is_walkable(to_x + dx, to_y + dy) && !_is_walkable(to_x, to_y + dy)) || !_is_walkable(to_x + dx, to_y)) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			if (_forced_successor(to_x, to_y, dx, 0) != nullptr || _forced_successor(to_x, to_y, 0, dy) != nullptr) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			to_x += dx;
-			to_y += dy;
-		}
-
-	} else { // DIAGONAL_MODE_NEVER
-		if (dy == 0) {
-			return _forced_successor(from_x, from_y, dx, 0, true);
-		}
-
-		while (_is_walkable(to_x, to_y)) {
-			if (end->id.x == to_x && end->id.y == to_y) {
-				return end;
-			}
-
-			if ((_is_walkable(to_x - 1, to_y) && !_is_walkable(to_x - 1, to_y - dy)) || (_is_walkable(to_x + 1, to_y) && !_is_walkable(to_x + 1, to_y - dy))) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			if (_forced_successor(to_x, to_y, 1, 0, true) != nullptr || _forced_successor(to_x, to_y, -1, 0, true) != nullptr) {
-				return _get_point_unchecked(to_x, to_y);
-			}
-
-			to_y += dy;
-		}
-	}
-
-	return nullptr;
-}
-
-AStarGrid2D::Point *AStarGrid2D::_forced_successor(int32_t p_x, int32_t p_y, int32_t p_dx, int32_t p_dy, bool p_inclusive) {
-	// Remembering previous results can improve performance.
-	bool l_prev = false, r_prev = false, l = false, r = false;
-
-	int32_t o_x = p_x, o_y = p_y;
-	if (p_inclusive) {
-		o_x += p_dx;
-		o_y += p_dy;
-	}
-
-	int32_t l_x = p_x - p_dy, l_y = p_y - p_dx;
-	int32_t r_x = p_x + p_dy, r_y = p_y + p_dx;
-
-	while (_is_walkable(o_x, o_y)) {
-		if (end->id.x == o_x && end->id.y == o_y) {
-			return end;
-		}
-
-		l_prev = l || _is_walkable(l_x, l_y);
-		r_prev = r || _is_walkable(r_x, r_y);
-
-		l_x += p_dx;
-		l_y += p_dy;
-		r_x += p_dx;
-		r_y += p_dy;
-
-		l = _is_walkable(l_x, l_y);
-		r = _is_walkable(r_x, r_y);
-
-		if ((l && !l_prev) || (r && !r_prev)) {
-			return _get_point_unchecked(o_x, o_y);
-		}
-
-		o_x += p_dx;
-		o_y += p_dy;
-	}
-	return nullptr;
+	int32_t x = 0, y = 0;
+	bool found = godot_astar_grid_jump(solid_mask.ptr(), solid_mask.size(), region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_from->id.x, p_from->id.y, p_to->id.x, p_to->id.y, end->id.x, end->id.y, &x, &y);
+	return found ? _get_point_unchecked(x, y) : nullptr;
 }
 
 void AStarGrid2D::_get_nbors(Point *p_point, LocalVector<Point *> &r_nbors) {
-	bool ts0 = false, td0 = false,
-		 ts1 = false, td1 = false,
-		 ts2 = false, td2 = false,
-		 ts3 = false, td3 = false;
-
-	Point *left = nullptr;
-	Point *right = nullptr;
-	Point *top = nullptr;
-	Point *bottom = nullptr;
-
-	Point *top_left = nullptr;
-	Point *top_right = nullptr;
-	Point *bottom_left = nullptr;
-	Point *bottom_right = nullptr;
-
-	{
-		bool has_left = false;
-		bool has_right = false;
-
-		if (p_point->id.x - 1 >= region.position.x) {
-			left = _get_point_unchecked(p_point->id.x - 1, p_point->id.y);
-			has_left = true;
-		}
-		if (p_point->id.x + 1 < region.position.x + region.size.width) {
-			right = _get_point_unchecked(p_point->id.x + 1, p_point->id.y);
-			has_right = true;
-		}
-		if (p_point->id.y - 1 >= region.position.y) {
-			top = _get_point_unchecked(p_point->id.x, p_point->id.y - 1);
-			if (has_left) {
-				top_left = _get_point_unchecked(p_point->id.x - 1, p_point->id.y - 1);
-			}
-			if (has_right) {
-				top_right = _get_point_unchecked(p_point->id.x + 1, p_point->id.y - 1);
-			}
-		}
-		if (p_point->id.y + 1 < region.position.y + region.size.height) {
-			bottom = _get_point_unchecked(p_point->id.x, p_point->id.y + 1);
-			if (has_left) {
-				bottom_left = _get_point_unchecked(p_point->id.x - 1, p_point->id.y + 1);
-			}
-			if (has_right) {
-				bottom_right = _get_point_unchecked(p_point->id.x + 1, p_point->id.y + 1);
-			}
-		}
-	}
-
-	if (top && !_get_solid_unchecked(top->id)) {
-		r_nbors.push_back(top);
-		ts0 = true;
-	}
-	if (right && !_get_solid_unchecked(right->id)) {
-		r_nbors.push_back(right);
-		ts1 = true;
-	}
-	if (bottom && !_get_solid_unchecked(bottom->id)) {
-		r_nbors.push_back(bottom);
-		ts2 = true;
-	}
-	if (left && !_get_solid_unchecked(left->id)) {
-		r_nbors.push_back(left);
-		ts3 = true;
-	}
-
-	switch (diagonal_mode) {
-		case DIAGONAL_MODE_ALWAYS: {
-			td0 = true;
-			td1 = true;
-			td2 = true;
-			td3 = true;
-		} break;
-		case DIAGONAL_MODE_NEVER: {
-		} break;
-		case DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE: {
-			td0 = ts3 || ts0;
-			td1 = ts0 || ts1;
-			td2 = ts1 || ts2;
-			td3 = ts2 || ts3;
-		} break;
-		case DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES: {
-			td0 = ts3 && ts0;
-			td1 = ts0 && ts1;
-			td2 = ts1 && ts2;
-			td3 = ts2 && ts3;
-		} break;
-		default:
-			break;
-	}
-
-	if (td0 && (top_left && !_get_solid_unchecked(top_left->id))) {
-		r_nbors.push_back(top_left);
-	}
-	if (td1 && (top_right && !_get_solid_unchecked(top_right->id))) {
-		r_nbors.push_back(top_right);
-	}
-	if (td2 && (bottom_right && !_get_solid_unchecked(bottom_right->id))) {
-		r_nbors.push_back(bottom_right);
-	}
-	if (td3 && (bottom_left && !_get_solid_unchecked(bottom_left->id))) {
-		r_nbors.push_back(bottom_left);
+	int32_t ids[16];
+	size_t count = godot_astar_grid_neighbors(solid_mask.ptr(), solid_mask.size(), region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_point->id.x, p_point->id.y, ids);
+	for (size_t i = 0; i < count; ++i) {
+		r_nbors.push_back(_get_point_unchecked(ids[2 * i], ids[2 * i + 1]));
 	}
 }
 
 bool AStarGrid2D::_solve(Point *p_begin_point, Point *p_end_point, bool p_allow_partial_path) {
 	last_closest_point = nullptr;
 	pass++;
-
-	if (_get_solid_unchecked(p_begin_point->id)) {
-		return false;
-	}
-	if (p_begin_point == p_end_point) {
-		return true;
-	}
-	if (_get_solid_unchecked(p_end_point->id) && !p_allow_partial_path) {
-		return false;
-	}
-
-	bool found_route = false;
-
-	LocalVector<Point *> open_list;
-	SortArray<Point *, SortPoints> sorter;
-	LocalVector<Point *> nbors;
-
-	p_begin_point->g_score = 0;
-	p_begin_point->f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	p_begin_point->abs_g_score = 0;
-	p_begin_point->abs_f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	open_list.push_back(p_begin_point);
 	end = p_end_point;
-
-	while (!open_list.is_empty()) {
-		Point *p = open_list[0]; // The currently processed point.
-
-		// Find point closer to end_point, or same distance to end_point but closer to begin_point.
-		if (last_closest_point == nullptr || last_closest_point->abs_f_score > p->abs_f_score || (last_closest_point->abs_f_score >= p->abs_f_score && last_closest_point->abs_g_score > p->abs_g_score)) {
-			last_closest_point = p;
-		}
-
-		if (p == p_end_point) {
-			found_route = true;
-			break;
-		}
-
-		sorter.pop_heap(0, open_list.size(), open_list.ptr()); // Remove the current point from the open list.
-		open_list.remove_at(open_list.size() - 1);
-		p->closed_pass = pass; // Mark the point as closed.
-
-		nbors.clear();
-		_get_nbors(p, nbors);
-
-		for (Point *e : nbors) {
-			real_t weight_scale = 1.0;
-
-			if (jumping_enabled) {
-				// TODO: Make it works with weight_scale.
-				e = _jump(p, e);
-				if (!e || e->closed_pass == pass) {
-					continue;
-				}
-			} else {
-				if (_get_solid_unchecked(e->id) || e->closed_pass == pass) {
-					continue;
-				}
-				weight_scale = e->weight_scale;
+	struct Context {
+		AStarGrid2D *self;
+		LocalVector<Point *> neighbors;
+	};
+	Context ctx;
+	ctx.self = this;
+	const RustAStarCallbacks callbacks = {
+		[](void *c, void *p) -> bool { return !static_cast<Context *>(c)->self->_get_solid_unchecked(static_cast<Point *>(p)->id); },
+		[](void *c, void *p) -> size_t {
+			auto &context = *static_cast<Context *>(c);
+			context.neighbors.clear();
+			context.self->_get_nbors(static_cast<Point *>(p), context.neighbors);
+			return context.neighbors.size();
+		},
+		[](void *c, void *p, size_t i) -> void * {
+			auto &context = *static_cast<Context *>(c);
+			Point *e = context.neighbors[i];
+			return context.self->jumping_enabled ? context.self->_jump(static_cast<Point *>(p), e) : e;
+		},
+		[](void *c, void *, void *e, real_t *weight) -> bool {
+			auto *self = static_cast<Context *>(c)->self;
+			auto *to = static_cast<Point *>(e);
+			if (!self->jumping_enabled && self->_get_solid_unchecked(to->id)) {
+				return false;
 			}
-
-			real_t tentative_g_score = p->g_score + _compute_cost(p->id, e->id) * weight_scale;
-			bool new_point = false;
-
-			if (e->open_pass != pass) { // The point wasn't inside the open list.
-				e->open_pass = pass;
-				open_list.push_back(e);
-				new_point = true;
-			} else if (tentative_g_score >= e->g_score) { // The new path is worse than the previous.
-				continue;
-			}
-
-			e->prev_point = p;
-			e->g_score = tentative_g_score;
-			e->f_score = e->g_score + _estimate_cost(e->id, p_end_point->id);
-
-			e->abs_g_score = tentative_g_score;
-			e->abs_f_score = e->f_score - e->g_score;
-
-			if (new_point) { // The position of the new points is already known.
-				sorter.push_heap(0, open_list.size() - 1, 0, e, open_list.ptr());
-			} else {
-				sorter.push_heap(0, open_list.find(e), 0, e, open_list.ptr());
-			}
-		}
-	}
-
-	return found_route;
+			*weight = self->jumping_enabled ? real_t(1) : to->weight_scale;
+			return true;
+		},
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_estimate_cost(static_cast<Point *>(a)->id, static_cast<Point *>(b)->id); },
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_compute_cost(static_cast<Point *>(a)->id, static_cast<Point *>(b)->id); },
+		[](void *, void *a, void *b) { static_cast<Point *>(a)->prev_point = static_cast<Point *>(b); },
+	};
+	void *closest = nullptr;
+	bool found = godot_astar_solve(&ctx, &callbacks, p_begin_point, p_end_point, p_allow_partial_path, &closest);
+	last_closest_point = static_cast<Point *>(closest);
+	return found;
 }
 
 real_t AStarGrid2D::_estimate_cost(const Vector2i &p_from_id, const Vector2i &p_end_id) {

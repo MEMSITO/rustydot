@@ -115,6 +115,7 @@ class AStar3D : public RefCounted {
 	Point *last_closest_point = nullptr;
 	bool neighbor_filter_enabled = false;
 
+	bool _rust_filter_neighbor(int64_t p_from_id, int64_t p_to_id);
 	bool _solve(Point *p_begin_point, Point *p_end_point, bool p_allow_partial_path);
 
 protected:
@@ -174,6 +175,7 @@ class AStar2D : public RefCounted {
 	GDCLASS(AStar2D, RefCounted);
 	AStar3D astar;
 
+	bool _rust_filter_neighbor(int64_t p_from_id, int64_t p_to_id);
 	bool _solve(AStar3D::Point *p_begin_point, AStar3D::Point *p_end_point, bool p_allow_partial_path);
 
 protected:

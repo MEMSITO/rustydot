@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  a_star.cpp                                                            */
+/*  a_star_binds.cpp                                                      */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,9 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "a_star.h"
-#include "a_star.compat.inc"
-
+#include "core/math/a_star.compat.inc"
+#include "core/math/a_star.h"
+#include "core/math/a_star_rust.h"
 #include "core/math/geometry_3d.h"
 #include "core/object/class_db.h"
 
@@ -309,89 +309,55 @@ Vector3 AStar3D::get_closest_position_in_segment(const Vector3 &p_point) const {
 	return closest_point;
 }
 
+bool AStar3D::_rust_filter_neighbor(int64_t p_from_id, int64_t p_to_id) {
+	bool filtered;
+	return GDVIRTUAL_CALL(_filter_neighbor, p_from_id, p_to_id, filtered) && filtered;
+}
+
 bool AStar3D::_solve(Point *p_begin_point, Point *p_end_point, bool p_allow_partial_path) {
 	last_closest_point = nullptr;
 	pass++;
-
-	if (!p_begin_point->enabled) {
-		return false;
-	}
-	if (p_begin_point == p_end_point) {
-		return true;
-	}
-	if (!p_end_point->enabled && !p_allow_partial_path) {
-		return false;
-	}
-
-	bool found_route = false;
-
-	LocalVector<Point *> open_list;
-	SortArray<Point *, SortPoints> sorter;
-
-	p_begin_point->g_score = 0;
-	p_begin_point->f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	p_begin_point->abs_g_score = 0;
-	p_begin_point->abs_f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	open_list.push_back(p_begin_point);
-
-	while (!open_list.is_empty()) {
-		Point *p = open_list[0]; // The currently processed point.
-
-		// Find point closer to end_point, or same distance to end_point but closer to begin_point.
-		if (last_closest_point == nullptr || last_closest_point->abs_f_score > p->abs_f_score || (last_closest_point->abs_f_score >= p->abs_f_score && last_closest_point->abs_g_score > p->abs_g_score)) {
-			last_closest_point = p;
-		}
-
-		if (p == p_end_point) {
-			found_route = true;
-			break;
-		}
-
-		sorter.pop_heap(0, open_list.size(), open_list.ptr()); // Remove the current point from the open list.
-		open_list.remove_at(open_list.size() - 1);
-		p->closed_pass = pass; // Mark the point as closed.
-
-		for (const KeyValue<int64_t, Point *> &kv : p->neighbors) {
-			Point *e = kv.value; // The neighbor point.
-
-			if (!e->enabled || e->closed_pass == pass) {
-				continue;
+	using P = Point;
+	struct Context {
+		AStar3D *self;
+		LocalVector<P *> neighbors;
+	};
+	Context ctx;
+	ctx.self = this;
+	const RustAStarCallbacks callbacks = {
+		[](void *, void *p) -> bool { return static_cast<P *>(p)->enabled; },
+		[](void *c, void *p) -> size_t {
+			auto &context = *static_cast<Context *>(c);
+			context.neighbors.clear();
+			for (const auto &kv : static_cast<P *>(p)->neighbors) {
+				context.neighbors.push_back(kv.value);
 			}
-
-			if (neighbor_filter_enabled) {
-				bool filtered;
-				if (GDVIRTUAL_CALL(_filter_neighbor, p->id, e->id, filtered) && filtered) {
-					continue;
+			return context.neighbors.size();
+		},
+		[](void *c, void *, size_t i) -> void * { return static_cast<Context *>(c)->neighbors[i]; },
+		[](void *c, void *p, void *e, real_t *weight) -> bool {
+			auto *self = static_cast<Context *>(c)->self;
+			auto *from = static_cast<P *>(p);
+			auto *to = static_cast<P *>(e);
+			if (!to->enabled) {
+				return false;
+			}
+			if (self->neighbor_filter_enabled) {
+				if (self->_rust_filter_neighbor(from->id, to->id)) {
+					return false;
 				}
 			}
-
-			real_t tentative_g_score = p->g_score + _compute_cost(p->id, e->id) * e->weight_scale;
-
-			bool new_point = false;
-
-			if (e->open_pass != pass) { // The point wasn't inside the open list.
-				e->open_pass = pass;
-				open_list.push_back(e);
-				new_point = true;
-			} else if (tentative_g_score >= e->g_score) { // The new path is worse than the previous.
-				continue;
-			}
-
-			e->prev_point = p;
-			e->g_score = tentative_g_score;
-			e->f_score = e->g_score + _estimate_cost(e->id, p_end_point->id);
-			e->abs_g_score = tentative_g_score;
-			e->abs_f_score = e->f_score - e->g_score;
-
-			if (new_point) { // The position of the new points is already known.
-				sorter.push_heap(0, open_list.size() - 1, 0, e, open_list.ptr());
-			} else {
-				sorter.push_heap(0, open_list.find(e), 0, e, open_list.ptr());
-			}
-		}
-	}
-
-	return found_route;
+			*weight = to->weight_scale;
+			return true;
+		},
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_estimate_cost(static_cast<P *>(a)->id, static_cast<P *>(b)->id); },
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_compute_cost(static_cast<P *>(a)->id, static_cast<P *>(b)->id); },
+		[](void *, void *a, void *b) { static_cast<P *>(a)->prev_point = static_cast<P *>(b); },
+	};
+	void *closest = nullptr;
+	bool found = godot_astar_solve(&ctx, &callbacks, p_begin_point, p_end_point, p_allow_partial_path, &closest);
+	last_closest_point = static_cast<P *>(closest);
+	return found;
 }
 
 real_t AStar3D::_estimate_cost(int64_t p_from_id, int64_t p_end_id) {
@@ -818,89 +784,55 @@ Vector<int64_t> AStar2D::get_id_path(int64_t p_from_id, int64_t p_to_id, bool p_
 	return path;
 }
 
+bool AStar2D::_rust_filter_neighbor(int64_t p_from_id, int64_t p_to_id) {
+	bool filtered;
+	return GDVIRTUAL_CALL(_filter_neighbor, p_from_id, p_to_id, filtered) && filtered;
+}
+
 bool AStar2D::_solve(AStar3D::Point *p_begin_point, AStar3D::Point *p_end_point, bool p_allow_partial_path) {
 	astar.last_closest_point = nullptr;
 	astar.pass++;
-
-	if (!p_begin_point->enabled) {
-		return false;
-	}
-	if (p_begin_point == p_end_point) {
-		return true;
-	}
-	if (!p_end_point->enabled && !p_allow_partial_path) {
-		return false;
-	}
-
-	bool found_route = false;
-
-	LocalVector<AStar3D::Point *> open_list;
-	SortArray<AStar3D::Point *, AStar3D::SortPoints> sorter;
-
-	p_begin_point->g_score = 0;
-	p_begin_point->f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	p_begin_point->abs_g_score = 0;
-	p_begin_point->abs_f_score = _estimate_cost(p_begin_point->id, p_end_point->id);
-	open_list.push_back(p_begin_point);
-
-	while (!open_list.is_empty()) {
-		AStar3D::Point *p = open_list[0]; // The currently processed point.
-
-		// Find point closer to end_point, or same distance to end_point but closer to begin_point.
-		if (astar.last_closest_point == nullptr || astar.last_closest_point->abs_f_score > p->abs_f_score || (astar.last_closest_point->abs_f_score >= p->abs_f_score && astar.last_closest_point->abs_g_score > p->abs_g_score)) {
-			astar.last_closest_point = p;
-		}
-
-		if (p == p_end_point) {
-			found_route = true;
-			break;
-		}
-
-		sorter.pop_heap(0, open_list.size(), open_list.ptr()); // Remove the current point from the open list.
-		open_list.remove_at(open_list.size() - 1);
-		p->closed_pass = astar.pass; // Mark the point as closed.
-
-		for (KeyValue<int64_t, AStar3D::Point *> &kv : p->neighbors) {
-			AStar3D::Point *e = kv.value; // The neighbor point.
-
-			if (!e->enabled || e->closed_pass == astar.pass) {
-				continue;
+	using P = AStar3D::Point;
+	struct Context {
+		AStar2D *self;
+		LocalVector<P *> neighbors;
+	};
+	Context ctx;
+	ctx.self = this;
+	const RustAStarCallbacks callbacks = {
+		[](void *, void *p) -> bool { return static_cast<P *>(p)->enabled; },
+		[](void *c, void *p) -> size_t {
+			auto &context = *static_cast<Context *>(c);
+			context.neighbors.clear();
+			for (const auto &kv : static_cast<P *>(p)->neighbors) {
+				context.neighbors.push_back(kv.value);
 			}
-
-			if (astar.neighbor_filter_enabled) {
-				bool filtered;
-				if (GDVIRTUAL_CALL(_filter_neighbor, p->id, e->id, filtered) && filtered) {
-					continue;
+			return context.neighbors.size();
+		},
+		[](void *c, void *, size_t i) -> void * { return static_cast<Context *>(c)->neighbors[i]; },
+		[](void *c, void *p, void *e, real_t *weight) -> bool {
+			auto *self = static_cast<Context *>(c)->self;
+			auto *from = static_cast<P *>(p);
+			auto *to = static_cast<P *>(e);
+			if (!to->enabled) {
+				return false;
+			}
+			if (self->astar.neighbor_filter_enabled) {
+				if (self->_rust_filter_neighbor(from->id, to->id)) {
+					return false;
 				}
 			}
-
-			real_t tentative_g_score = p->g_score + _compute_cost(p->id, e->id) * e->weight_scale;
-
-			bool new_point = false;
-
-			if (e->open_pass != astar.pass) { // The point wasn't inside the open list.
-				e->open_pass = astar.pass;
-				open_list.push_back(e);
-				new_point = true;
-			} else if (tentative_g_score >= e->g_score) { // The new path is worse than the previous.
-				continue;
-			}
-
-			e->prev_point = p;
-			e->g_score = tentative_g_score;
-			e->f_score = e->g_score + _estimate_cost(e->id, p_end_point->id);
-			e->abs_g_score = tentative_g_score;
-			e->abs_f_score = e->f_score - e->g_score;
-
-			if (new_point) { // The position of the new points is already known.
-				sorter.push_heap(0, open_list.size() - 1, 0, e, open_list.ptr());
-			} else {
-				sorter.push_heap(0, open_list.find(e), 0, e, open_list.ptr());
-			}
-		}
-	}
-
-	return found_route;
+			*weight = to->weight_scale;
+			return true;
+		},
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_estimate_cost(static_cast<P *>(a)->id, static_cast<P *>(b)->id); },
+		[](void *c, void *a, void *b) -> real_t { return static_cast<Context *>(c)->self->_compute_cost(static_cast<P *>(a)->id, static_cast<P *>(b)->id); },
+		[](void *, void *a, void *b) { static_cast<P *>(a)->prev_point = static_cast<P *>(b); },
+	};
+	void *closest = nullptr;
+	bool found = godot_astar_solve(&ctx, &callbacks, p_begin_point, p_end_point, p_allow_partial_path, &closest);
+	astar.last_closest_point = static_cast<P *>(closest);
+	return found;
 }
 
 void AStar2D::_bind_methods() {
