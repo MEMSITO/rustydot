@@ -155,3 +155,21 @@ pub fn get_closest_point_to_segment_uncapped(point: Vector2, a: Vector2, b: Vect
 #[path = "../ffi/geometry_2d.rs"]
 pub mod ffi;
 pub use self::ffi::*;
+
+pub fn segment_intersects_rect(from: Vector2, to: Vector2, rect: crate::rect2::Rect2) -> bool {
+    if rect.has_point(from) || rect.has_point(to) { return true; }
+    let corners = [rect.position, rect.position + Vector2::new(rect.size.x, 0.0),
+        rect.position + rect.size, rect.position + Vector2::new(0.0, rect.size.y)];
+    (0..4).any(|i| segment_intersects_segment(from, to, corners[i], corners[(i+1)%4]).is_some())
+}
+
+#[cfg(test)]
+mod rectangle_tests {
+    use super::*;
+    #[test]
+    fn crossing_and_outside() {
+        let r = crate::rect2::Rect2::new(Vector2::new(0.0, 0.0), Vector2::new(2.0, 2.0));
+        assert!(segment_intersects_rect(Vector2::new(-1.0, 1.0), Vector2::new(3.0, 1.0), r));
+        assert!(!segment_intersects_rect(Vector2::new(-1.0, -1.0), Vector2::new(3.0, -1.0), r));
+    }
+}

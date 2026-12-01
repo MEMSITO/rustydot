@@ -30,6 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "core/math/geometry_mesh_rust.h"
 #include "core/math/quick_hull.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/hash_set.h"
@@ -42,6 +43,7 @@ static_assert(alignof(Plane) == alignof(real_t));
 static_assert(offsetof(Plane, normal) == 0);
 static_assert(offsetof(Plane, d) == 3 * sizeof(real_t));
 extern "C" {
+int32_t godot_quick_hull_build(const Vector3 *p_points, size_t p_count, real_t p_epsilon, uint32_t p_stop, void *p_context, RustGeometryMesh::EmitVertices p_vertices, RustGeometryMesh::EmitFace p_faces, RustGeometryMesh::EmitEdges p_edges);
 using RustHullPlane = void (*)(const Vector3 *, const Vector3 *, const Vector3 *, Plane *);
 using RustHullEmit = void (*)(void *, const Plane *, uint32_t, uint32_t, uint32_t);
 bool godot_quick_hull_expand(const Vector3 *points, size_t count, const Vector3 *center, const Plane *planes, const uint32_t *indices, const uint32_t *outside_offsets, const int32_t *outside, size_t outside_count, real_t tolerance, uint32_t debug_stop, void *context, RustHullPlane make_plane, RustHullEmit emit);
@@ -50,6 +52,18 @@ bool godot_quick_hull_expand(const Vector3 *points, size_t count, const Vector3 
 uint32_t QuickHull::debug_stop_after = 0xFFFFFFFF;
 
 Error QuickHull::build(const Vector<Vector3> &p_points, Geometry3D::MeshData &r_mesh) {
+	// Use the fully Rust-owned hull for valid topology. Keep the existing
+	// diagnostic/degenerate path for compatibility until parity is established.
+	Geometry3D::MeshData rust_mesh;
+	const int32_t status = godot_quick_hull_build(p_points.ptr(), p_points.size(), UNIT_EPSILON, debug_stop_after, &rust_mesh, RustGeometryMesh::vertices, RustGeometryMesh::face, RustGeometryMesh::edges);
+	if (status == 0) {
+		r_mesh = rust_mesh;
+		return OK;
+	}
+	if (status == 1) {
+		return ERR_CANT_CREATE;
+	}
+
 	/* CREATE AABB VOLUME */
 
 	AABB aabb;

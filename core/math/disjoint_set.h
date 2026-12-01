@@ -35,20 +35,30 @@
 #include "core/templates/hash_map.h"
 #include "core/templates/vector.h"
 
+// Only the key-to-index map and the original allocator remain in C++.
+extern "C" {
+struct RustDisjointSet;
+RustDisjointSet *godot_disjoint_set_create();
+void godot_disjoint_set_destroy(RustDisjointSet *p_state);
+size_t godot_disjoint_set_insert(RustDisjointSet *p_state);
+void godot_disjoint_set_union(RustDisjointSet *p_state, size_t p_a, size_t p_b);
+size_t godot_disjoint_set_find(RustDisjointSet *p_state, size_t p_id);
+bool godot_disjoint_set_is_root(const RustDisjointSet *p_state, size_t p_id);
+}
+
 /* This DisjointSet class uses Find with path compression and Union by rank */
 template <typename T, typename H = HashMapHasherDefault, typename C = HashMapComparatorDefault<T>, typename AL = DefaultAllocator>
 class DisjointSet {
 	struct Element {
 		T object;
-		Element *parent = nullptr;
-		int rank = 0;
+		size_t index = 0;
 	};
 
 	typedef HashMap<T, Element *, H, C> MapT;
 
 	MapT elements;
 
-	Element *get_parent(Element *r_element);
+	RustDisjointSet *rust_state = nullptr;
 
 	_FORCE_INLINE_ Element *insert_or_get(T p_object);
 
@@ -71,15 +81,7 @@ DisjointSet<T, H, C, AL>::~DisjointSet() {
 	for (KeyValue<T, Element *> &E : elements) {
 		memdelete_allocator<Element, AL>(E.value);
 	}
-}
-
-template <typename T, typename H, typename C, typename AL>
-typename DisjointSet<T, H, C, AL>::Element *DisjointSet<T, H, C, AL>::get_parent(Element *r_element) {
-	if (r_element->parent != r_element) {
-		r_element->parent = get_parent(r_element->parent);
-	}
-
-	return r_element->parent;
+	godot_disjoint_set_destroy(rust_state);
 }
 
 template <typename T, typename H, typename C, typename AL>
@@ -91,7 +93,10 @@ typename DisjointSet<T, H, C, AL>::Element *DisjointSet<T, H, C, AL>::insert_or_
 
 	Element *new_element = memnew_allocator(Element, AL);
 	new_element->object = p_object;
-	new_element->parent = new_element;
+	if (!rust_state) {
+		rust_state = godot_disjoint_set_create();
+	}
+	new_element->index = godot_disjoint_set_insert(rust_state);
 	elements.insert(p_object, new_element);
 
 	return new_element;
@@ -101,32 +106,14 @@ template <typename T, typename H, typename C, typename AL>
 void DisjointSet<T, H, C, AL>::create_union(T p_left, T p_right) {
 	Element *x = insert_or_get(p_left);
 	Element *y = insert_or_get(p_right);
-
-	Element *x_root = get_parent(x);
-	Element *y_root = get_parent(y);
-
-	// Already in the same set
-	if (x_root == y_root) {
-		return;
-	}
-
-	// Not in the same set, merge
-	if (x_root->rank < y_root->rank) {
-		SWAP(x_root, y_root);
-	}
-
-	// Merge y_root into x_root
-	y_root->parent = x_root;
-	if (x_root->rank == y_root->rank) {
-		++x_root->rank;
-	}
+	godot_disjoint_set_union(rust_state, x->index, y->index);
 }
 
 template <typename T, typename H, typename C, typename AL>
 void DisjointSet<T, H, C, AL>::get_representatives(Vector<T> &r_out_representatives) {
 	for (KeyValue<T, Element *> &E : elements) {
 		Element *element = E.value;
-		if (element->parent == element) {
+		if (godot_disjoint_set_is_root(rust_state, element->index)) {
 			r_out_representatives.push_back(element->object);
 		}
 	}
@@ -138,11 +125,11 @@ void DisjointSet<T, H, C, AL>::get_members(Vector<T> &r_out_members, T p_represe
 	ERR_FAIL_NULL(rep_itr);
 
 	Element *rep_element = rep_itr->value;
-	ERR_FAIL_COND(rep_element->parent != rep_element);
+	ERR_FAIL_COND(!godot_disjoint_set_is_root(rust_state, rep_element->index));
 
 	for (KeyValue<T, Element *> &E : elements) {
-		Element *parent = get_parent(E.value);
-		if (parent == rep_element) {
+		size_t parent = godot_disjoint_set_find(rust_state, E.value->index);
+		if (parent == rep_element->index) {
 			r_out_members.push_back(E.key);
 		}
 	}

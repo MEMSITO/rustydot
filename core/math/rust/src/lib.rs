@@ -95,3 +95,11 @@ pub mod math_fieldwise;
 pub mod projection;
 
 pub mod ffi;
+
+#[path = "geometry/disjoint_set.rs"]
+pub mod disjoint_set;
+#[path = "geometry/delaunay_2d.rs"]
+pub mod delaunay_2d;
+
+#[path = "geometry/delaunay_3d.rs"]
+pub mod delaunay_3d;

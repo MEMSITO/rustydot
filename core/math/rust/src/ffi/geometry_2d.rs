@@ -181,3 +181,10 @@ pub unsafe extern "C" fn godot_geometry_2d_make_atlas(sizes:*const Vector2i,len:
     if len==0{return false;}let sizes=std::slice::from_raw_parts(sizes,len);
     if let Some((p,s))=make_atlas_sorted(sizes){std::ptr::copy_nonoverlapping(p.as_ptr(),positions,p.len());size.write(s);true}else{false}
 }
+
+/// # Safety
+/// All inputs must be readable, properly aligned values for this call.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_2d_segment_intersects_rect(from: *const Vector2, to: *const Vector2, rect: *const crate::rect2::Rect2) -> bool {
+    segment_intersects_rect(*from, *to, *rect)
+}

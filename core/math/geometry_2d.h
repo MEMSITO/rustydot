@@ -54,6 +54,7 @@ bool godot_geometry_2d_is_segment_intersecting_polygon(const Vector2 *from, cons
 void godot_geometry_2d_bresenham_line(const Vector2i *from, const Vector2i *to, Vector2i *out, size_t len);
 void godot_geometry_2d_get_closest_point_to_segment(const Vector2 *p_point, const Vector2 *p_segment_a, const Vector2 *p_segment_b, Vector2 *out);
 void godot_geometry_2d_get_closest_point_to_segment_uncapped(const Vector2 *p_point, const Vector2 *p_segment_a, const Vector2 *p_segment_b, Vector2 *out);
+bool godot_geometry_2d_segment_intersects_rect(const Vector2 *p_from, const Vector2 *p_to, const Rect2 *p_rect);
 bool godot_geometry_2d_is_point_in_triangle(const Vector2 *p_point, const Vector2 *p_a, const Vector2 *p_b, const Vector2 *p_c);
 bool godot_geometry_2d_line_intersects_line(const Vector2 *p_from_a, const Vector2 *p_dir_a, const Vector2 *p_from_b, const Vector2 *p_dir_b, Vector2 *r_result);
 bool godot_geometry_2d_segment_intersects_segment(const Vector2 *p_from_a, const Vector2 *p_to_a, const Vector2 *p_from_b, const Vector2 *p_to_b, Vector2 *r_result);
@@ -126,25 +127,7 @@ public:
 	}
 
 	static bool segment_intersects_rect(const Vector2 &p_from, const Vector2 &p_to, const Rect2 &p_rect) {
-		if (p_rect.has_point(p_from) || p_rect.has_point(p_to)) {
-			return true;
-		}
-
-		const Vector2 rect_points[4] = {
-			p_rect.position,
-			p_rect.position + Vector2(p_rect.size.x, 0),
-			p_rect.position + p_rect.size,
-			p_rect.position + Vector2(0, p_rect.size.y)
-		};
-
-		// Check if any of the rect's edges intersect the segment.
-		for (int i = 0; i < 4; i++) {
-			if (segment_intersects_segment(p_from, p_to, rect_points[i], rect_points[(i + 1) % 4], nullptr)) {
-				return true;
-			}
-		}
-
-		return false;
+		return godot_geometry_2d_segment_intersects_rect(&p_from, &p_to, &p_rect);
 	}
 
 	enum PolyBooleanOperation {

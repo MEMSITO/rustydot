@@ -61,6 +61,7 @@ subject to the following restrictions:
 #include "core/error/error_macros.h"
 #include "core/math/aabb.h"
 #include "core/math/convex_hull.h"
+#include "core/math/geometry_mesh_rust.h"
 #include "core/math/math_defs.h"
 #include "core/templates/a_hash_map.h"
 #include "core/templates/paged_allocator.h"
@@ -1502,6 +1503,11 @@ void ConvexHullInternal::merge(IntermediateHull &p_h0, IntermediateHull &p_h1) {
 	}
 }
 
+extern "C" {
+bool godot_hull_quantize(const Vector3 *p_points, size_t p_count, Vector3 *r_center, Vector3 *r_scaling, int32_t *r_axes, ConvexHullInternal::Point32 *r_points);
+bool godot_hull_mesh_from_half_edges(const Vector3 *p_vertices, size_t p_vertex_count, const ConvexHullComputer::Edge *p_edges, size_t p_edge_count, const int32_t *p_faces, size_t p_face_count, void *p_context, RustGeometryMesh::EmitVertices p_emit_vertices, RustGeometryMesh::EmitFace p_emit_faces, RustGeometryMesh::EmitEdges p_emit_edges);
+}
+
 struct PointComparator {
 	_FORCE_INLINE_ bool operator()(const ConvexHullInternal::Point32 &p_left, const ConvexHullInternal::Point32 &p_right) const {
 		return (p_left.y < p_right.y) || ((p_left.y == p_right.y) && ((p_left.x < p_right.x) || ((p_left.x == p_right.x) && (p_left.z < p_right.z))));
@@ -1509,52 +1515,19 @@ struct PointComparator {
 };
 
 void ConvexHullInternal::compute(const Vector3 *p_coords, int32_t p_count) {
-	AABB aabb;
-	for (int32_t i = 0; i < p_count; i++) {
-		Vector3 p = p_coords[i];
-		if (i == 0) {
-			aabb.position = p;
-		} else {
-			aabb.expand_to(p);
-		}
-	}
-
-	Vector3 s = aabb.size;
-	max_axis = s.max_axis_index();
-	min_axis = s.min_axis_index();
-	if (min_axis == max_axis) {
-		min_axis = Vector3::Axis((max_axis + 1) % 3);
-	}
-	med_axis = Vector3::Axis(3 - max_axis - min_axis);
-
-	s /= real_t(10216);
-	if (((med_axis + 1) % 3) != max_axis) {
-		s *= -1;
-	}
-	scaling = s;
-
-	if (s[0] != 0) {
-		s[0] = real_t(1) / s[0];
-	}
-	if (s[1] != 0) {
-		s[1] = real_t(1) / s[1];
-	}
-	if (s[2] != 0) {
-		s[2] = real_t(1) / s[2];
-	}
-
-	center = aabb.position;
-
+	static_assert(sizeof(Point32) == 4 * sizeof(int32_t));
+	static_assert(offsetof(Point32, x) == 0);
+	static_assert(offsetof(Point32, y) == sizeof(int32_t));
+	static_assert(offsetof(Point32, z) == 2 * sizeof(int32_t));
+	static_assert(offsetof(Point32, index) == 3 * sizeof(int32_t));
 	LocalVector<Point32> points;
 	points.resize(p_count);
-	for (int32_t i = 0; i < p_count; i++) {
-		Vector3 p = p_coords[i];
-		p = (p - center) * s;
-		points[i].x = (int32_t)p[med_axis];
-		points[i].y = (int32_t)p[max_axis];
-		points[i].z = (int32_t)p[min_axis];
-		points[i].index = i;
-	}
+	int32_t axes[3];
+	const bool ok = godot_hull_quantize(p_coords, p_count, &center, &scaling, axes, points.ptr());
+	ERR_FAIL_COND(!ok);
+	min_axis = Vector3::Axis(axes[0]);
+	med_axis = Vector3::Axis(axes[1]);
+	max_axis = Vector3::Axis(axes[2]);
 
 	points.sort_custom<PointComparator>();
 
@@ -2178,6 +2151,21 @@ Error ConvexHullComputer::convex_hull(const Vector<Vector3> &p_points, Geometry3
 
 	ConvexHullComputer ch;
 	ch.compute(p_points.ptr(), p_points.size(), -1.0, -1.0);
+
+	static_assert(sizeof(Edge) == 3 * sizeof(int32_t));
+	static_assert(offsetof(Edge, next) == 0);
+	static_assert(offsetof(Edge, reverse) == sizeof(int32_t));
+	static_assert(offsetof(Edge, target_vertex) == 2 * sizeof(int32_t));
+	Geometry3D::MeshData rust_mesh;
+	if (godot_hull_mesh_from_half_edges(ch.vertices.ptr(), ch.vertices.size(), ch.edges.ptr(), ch.edges.size(), ch.faces.ptr(), ch.faces.size(), &rust_mesh, RustGeometryMesh::vertices, RustGeometryMesh::face, RustGeometryMesh::edges)) {
+		for (const Geometry3D::MeshData::Face &face : rust_mesh.faces) {
+			if (face.indices.size() < 3) {
+				WARN_PRINT("Too few vertices per face.");
+			}
+		}
+		r_mesh = rust_mesh;
+		return OK;
+	}
 
 	r_mesh.vertices = ch.vertices;
 

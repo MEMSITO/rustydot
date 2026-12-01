@@ -244,3 +244,103 @@ pub unsafe extern "C" fn godot_geometry_3d_clip_polygon(points:*const Vector3,le
     if len==0{return 0;}let clipped=clip_polygon(std::slice::from_raw_parts(points,len),&*plane,epsilon);if clipped.len()>capacity{return 0;}
     if !clipped.is_empty(){std::ptr::copy_nonoverlapping(clipped.as_ptr(),out,clipped.len());}clipped.len()
 }
+
+use core::ffi::c_void;
+
+type EmitPlaneArray = unsafe extern "C" fn(*mut c_void, *const Plane, usize);
+pub(crate) type EmitVertexArray = unsafe extern "C" fn(*mut c_void, *const Vector3, usize);
+type EmitFaceArray = unsafe extern "C" fn(*mut c_void, *const Face3, usize);
+pub(crate) type EmitMeshFace = unsafe extern "C" fn(*mut c_void, *const Plane, *const i32, usize);
+pub(crate) type EmitMeshEdges = unsafe extern "C" fn(*mut c_void, *const MeshEdge, usize);
+type EmitIndices = unsafe extern "C" fn(*mut c_void, *const i32, usize);
+
+// A null pointer is accepted only for an empty slice.
+unsafe fn input_slice<'a,T>(ptr: *const T, count: usize) -> Option<&'a [T]> {
+    if count == 0 { return Some(&[]); }
+    if ptr.is_null() || count > isize::MAX as usize / core::mem::size_of::<T>() { return None; }
+    Some(core::slice::from_raw_parts(ptr,count))
+}
+unsafe fn output_slice<'a,T>(ptr: *mut T, count: usize) -> Option<&'a mut [T]> {
+    if count == 0 { return Some(&mut []); }
+    if ptr.is_null() || count > isize::MAX as usize / core::mem::size_of::<T>() { return None; }
+    Some(core::slice::from_raw_parts_mut(ptr,count))
+}
+
+/// # Safety
+/// Input array is borrowed; callbacks must copy their output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_build_convex_mesh(planes: *const Plane, count: usize, context: *mut c_void, vertices: EmitVertexArray, faces: EmitMeshFace, edges: EmitMeshEdges) {
+    let Some(planes) = input_slice(planes,count) else { return; };
+    let mesh = build_convex_mesh(planes);
+    emit_mesh(&mesh,context,vertices,faces,edges);
+}
+
+/// # Safety
+/// Input array is borrowed; callback must copy its output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_compute_convex_mesh_points(planes: *const Plane, count: usize, context: *mut c_void, emit: EmitVertexArray) {
+    let Some(planes) = input_slice(planes,count) else { return; };
+    let points = compute_convex_mesh_points(planes);
+    if !points.is_empty() { emit(context,points.as_ptr(),points.len()); }
+}
+
+/// # Safety
+/// Input must be readable; callback must copy its output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_build_box_planes(extents: *const Vector3, context: *mut c_void, emit: EmitPlaneArray) {
+    if extents.is_null() { return; }
+    let p = build_box_planes(*extents);
+    emit(context,p.as_ptr(),p.len());
+}
+
+/// # Safety
+/// Callback must copy its output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_build_cylinder_planes(radius: Real, height: Real, sides: i32, axis: i32, context: *mut c_void, emit: EmitPlaneArray) {
+    let p = build_cylinder_planes(radius,height,sides,axis as usize);
+    if !p.is_empty() { emit(context,p.as_ptr(),p.len()); }
+}
+
+/// # Safety
+/// Callback must copy its output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_build_sphere_planes(radius: Real, lats: i32, lons: i32, axis: i32, context: *mut c_void, emit: EmitPlaneArray) {
+    let p = build_sphere_planes(radius,lats,lons,axis as usize);
+    if !p.is_empty() { emit(context,p.as_ptr(),p.len()); }
+}
+
+/// # Safety
+/// Callback must copy its output synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_build_capsule_planes(radius: Real, height: Real, sides: i32, lats: i32, axis: i32, context: *mut c_void, emit: EmitPlaneArray) {
+    let p = build_capsule_planes(radius,height,sides,lats,axis as usize);
+    if !p.is_empty() { emit(context,p.as_ptr(),p.len()); }
+}
+
+/// # Safety
+/// Input array is borrowed; error is optional; callback copies its result.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_wrap_geometry(faces: *const Face3, count: usize, error: *mut Real, context: *mut c_void, emit: EmitFaceArray) {
+    let Some(faces) = input_slice(faces,count) else { return; };
+    let (wrapped,err) = wrap_geometry(faces);
+    if !error.is_null() { error.write(err); }
+    if !wrapped.is_empty() { emit(context,wrapped.as_ptr(),wrapped.len()); }
+}
+
+/// # Safety
+/// The two writable arrays must be disjoint; callback copies the returned index order.
+#[no_mangle]
+pub unsafe extern "C" fn godot_geometry_3d_remap_mesh(indices: *mut i32, count: usize, edges: *mut MeshEdge, edge_count: usize, vertex_count: usize, context: *mut c_void, emit: EmitIndices) -> bool {
+    let Some(indices) = output_slice(indices,count) else { return false; };
+    let Some(edges) = output_slice(edges,edge_count) else { return false; };
+    let Some(order) = remap_mesh_indices(indices,edges,vertex_count) else { return false; };
+    if !order.is_empty() { emit(context,order.as_ptr(),order.len()); }
+    true
+}
+
+// Shared by QuickHull and ConvexHull. No allocations cross the C ABI.
+pub(crate) unsafe fn emit_mesh(mesh: &MeshData, context: *mut c_void, vertices: EmitVertexArray, faces: EmitMeshFace, edges: EmitMeshEdges) {
+    if !mesh.vertices.is_empty() { vertices(context,mesh.vertices.as_ptr(),mesh.vertices.len()); }
+    for f in &mesh.faces { faces(context,&f.plane,f.indices.as_ptr(),f.indices.len()); }
+    if !mesh.edges.is_empty() { edges(context,mesh.edges.as_ptr(),mesh.edges.len()); }
+}

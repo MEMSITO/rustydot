@@ -82,20 +82,7 @@ pub unsafe extern "C" fn godot_face3_get_closest_point_to(self_: *const Face3, p
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
 pub unsafe extern "C" fn godot_face3_intersects_aabb(self_: *const Face3, p_aabb: *const Aabb) -> bool {
-    let v=(*self_).vertex; let aabb=&*p_aabb;
-    let plane=Plane::from_points(v[0],v[1],v[2],ClockDirection::Clockwise);
-    if !aabb.intersects_plane(&plane) { return false; }
-    for i in 0..3 { let lo=aabb.position.get(i); let hi=lo+aabb.size.get(i); let mut mn=v[0].get(i); let mut mx=mn;
-        for p in &v[1..] { let x=p.get(i); if x>mx {mx=x;} if x<mn {mn=x;} } if mx<lo || hi<mn {return false;}
-    }
-    let edges=[v[0]-v[1],v[1]-v[2],v[2]-v[0]];
-    for i in 0..12 { if let Some((from,to))=aabb.get_edge(i) { for e in edges {
-        let mut axis=(from-to).cross(e); if axis.length_squared()<0.0001_f32 as Real {continue;} axis.normalize();
-        let (min_a,max_a)=aabb.project_range_in_plane(&Plane::from_normal_d(axis,0.0));
-        let mut min_b=axis.dot(v[0]); let mut max_b=min_b;
-        for p in &v[1..] { let d=axis.dot(*p); if d<min_b {min_b=d;} if d>max_b {max_b=d;} }
-        if max_a<min_b || max_b<min_a {return false;}
-    } } } true
+    (*self_).intersects_aabb(&*p_aabb)
 }
 
 /// # Safety

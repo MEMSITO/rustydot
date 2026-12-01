@@ -128,3 +128,36 @@ pub extern "C" fn godot_hull_compare_products(nl:u64,nh:u64,dl:u64,dh:u64,ml:u64
     let a=wide_product([nl,nh],[el,eh]); let b=wide_product([dl,dh],[ml,mh]);
     a.iter().rev().cmp(b.iter().rev()) as i32
 }
+
+use crate::geometry_3d::ffi::{emit_mesh,EmitVertexArray,EmitMeshFace,EmitMeshEdges};
+use core::ffi::c_void;
+
+/// # Safety
+/// All inputs and outputs must be valid; output holds count quantized points,
+/// axes holds three i32 values. The buffers must not alias.
+#[no_mangle]
+pub unsafe extern "C" fn godot_hull_quantize(points:*const Vector3,count:usize,center:*mut Vector3,scaling:*mut Vector3,axes:*mut i32,out:*mut QuantizedPoint)->bool{
+    if count==0 || count>isize::MAX as usize/core::mem::size_of::<Vector3>() || points.is_null() || center.is_null() || scaling.is_null() || axes.is_null() || out.is_null(){return false;}
+    let Some(q)=quantize_points(core::slice::from_raw_parts(points,count)) else{return false;};
+    center.write(q.center);scaling.write(q.scaling);
+    core::ptr::copy_nonoverlapping(q.axes.as_ptr(),axes,3);
+    core::ptr::copy_nonoverlapping(q.points.as_ptr(),out,count);
+    true
+}
+
+unsafe fn slice_or_empty<'a,T>(ptr:*const T,len:usize)->Option<&'a[T]>{
+    if len==0{return Some(&[]);}
+    if ptr.is_null() || len>isize::MAX as usize/core::mem::size_of::<T>(){return None;}
+    Some(core::slice::from_raw_parts(ptr,len))
+}
+/// # Safety
+/// The arrays are borrowed; callbacks must copy their results synchronously.
+#[no_mangle]
+pub unsafe extern "C" fn godot_hull_mesh_from_half_edges(vertices:*const Vector3,vertex_count:usize,edges:*const HalfEdge,edge_count:usize,faces:*const i32,face_count:usize,context:*mut c_void,emit_vertices:EmitVertexArray,emit_faces:EmitMeshFace,emit_edges:EmitMeshEdges)->bool{
+    let Some(vertices)=slice_or_empty(vertices,vertex_count) else{return false;};
+    let Some(edges)=slice_or_empty(edges,edge_count) else{return false;};
+    let Some(faces)=slice_or_empty(faces,face_count) else{return false;};
+    let Some(mesh)=mesh_from_half_edges(vertices,edges,faces) else{return false;};
+    emit_mesh(&mesh,context,emit_vertices,emit_faces,emit_edges);
+    true
+}

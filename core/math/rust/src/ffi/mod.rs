@@ -66,3 +66,8 @@ pub use crate::vector4::ffi as vector4;
 pub use crate::vector4i::ffi as vector4i;
 
 mod abi;
+
+pub use crate::disjoint_set::ffi as disjoint_set;
+pub use crate::delaunay_2d::ffi as delaunay_2d;
+
+pub use crate::delaunay_3d::ffi as delaunay_3d;

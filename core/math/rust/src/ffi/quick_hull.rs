@@ -55,3 +55,18 @@ pub unsafe extern "C" fn godot_quick_hull_expand(points:*const Vector3,count:usi
     let Some(faces)=expand_sorted(pts,*center,initial,tolerance,stop,|a,b,c|{let mut p=Plane::default();make_plane(&a,&b,&c,&mut p);p}) else{return false;};
     for f in faces{emit(context,&f.plane,f.vertices[0],f.vertices[1],f.vertices[2]);}true
 }
+
+use crate::geometry_3d::ffi::{emit_mesh,EmitVertexArray,EmitMeshFace,EmitMeshEdges};
+
+/// # Safety
+/// Points are borrowed for this call. Callbacks must copy their outputs and
+/// must not unwind. Status: 0 success, 1 cannot create, 2 invalid topology.
+#[no_mangle]
+pub unsafe extern "C" fn godot_quick_hull_build(points: *const Vector3, count: usize, epsilon: Real, stop: u32, context: *mut c_void, vertices: EmitVertexArray, faces: EmitMeshFace, edges: EmitMeshEdges) -> i32 {
+    if count==0 || points.is_null() || count>isize::MAX as usize/core::mem::size_of::<Vector3>() {return 1;}
+    match build(core::slice::from_raw_parts(points,count),epsilon,stop) {
+        Ok(mesh)=>{emit_mesh(&mesh,context,vertices,faces,edges);0},
+        Err(HullError::CannotCreate)=>1,
+        Err(HullError::InvalidTopology)=>2,
+    }
+}
