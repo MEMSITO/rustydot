@@ -75,43 +75,19 @@ private:
 	Heuristic default_compute_heuristic = HEURISTIC_EUCLIDEAN;
 	Heuristic default_estimate_heuristic = HEURISTIC_EUCLIDEAN;
 
+	// Layout shared with Rust GridPoint; Rust owns the contiguous buffers.
 	struct Point {
 		Vector2i id;
-
 		Vector2 pos;
-		real_t weight_scale = 1.0;
-
-		// Used for pathfinding.
-		Point *prev_point = nullptr;
-		real_t g_score = 0;
-		real_t f_score = 0;
-		uint64_t open_pass = 0;
-		uint64_t closed_pass = 0;
-
-		// Used for getting last_closest_point.
-		real_t abs_g_score = 0;
-		real_t abs_f_score = 0;
-
-		Point() {}
-
-		Point(const Vector2i &p_id, const Vector2 &p_pos) :
-				id(p_id), pos(p_pos) {}
+		real_t weight_scale;
+		Point *prev_point;
 	};
 
-	struct SortPoints {
-		_FORCE_INLINE_ bool operator()(const Point *p_left, const Point *p_right) const { // Returns true when the Point A is worse than Point B.
-			if (p_left->f_score > p_right->f_score) {
-				return true;
-			} else if (p_left->f_score < p_right->f_score) {
-				return false;
-			} else {
-				return p_left->g_score < p_right->g_score; // If the f_costs are the same then prioritize the points that are further away from the start.
-			}
-		}
-	};
-
-	LocalVector<bool> solid_mask;
-	LocalVector<LocalVector<Point>> points;
+	void *grid_storage = nullptr;
+	bool *solid_mask = nullptr;
+	size_t solid_mask_len = 0;
+	Point *points = nullptr;
+	void _release_grid_storage();
 	Point *end = nullptr;
 	Point *last_closest_point = nullptr;
 
@@ -119,7 +95,7 @@ private:
 
 private: // Internal routines.
 	_FORCE_INLINE_ size_t _to_mask_index(int32_t p_x, int32_t p_y) const {
-		return ((p_y - region.position.y + 1) * (region.size.x + 2)) + p_x - region.position.x + 1;
+		return size_t(int64_t(p_y) - region.position.y + 1) * (size_t(region.size.x) + 2) + size_t(int64_t(p_x) - region.position.x + 1);
 	}
 
 	_FORCE_INLINE_ bool _is_walkable(int32_t p_x, int32_t p_y) const {
@@ -128,7 +104,7 @@ private: // Internal routines.
 
 	_FORCE_INLINE_ Point *_get_point(int32_t p_x, int32_t p_y) {
 		if (region.has_point(Vector2i(p_x, p_y))) {
-			return &points[p_y - region.position.y][p_x - region.position.x];
+			return &points[size_t(int64_t(p_y) - region.position.y) * size_t(region.size.x) + size_t(int64_t(p_x) - region.position.x)];
 		}
 		return nullptr;
 	}
@@ -146,15 +122,15 @@ private: // Internal routines.
 	}
 
 	_FORCE_INLINE_ Point *_get_point_unchecked(int32_t p_x, int32_t p_y) {
-		return &points[p_y - region.position.y][p_x - region.position.x];
+		return &points[size_t(int64_t(p_y) - region.position.y) * size_t(region.size.x) + size_t(int64_t(p_x) - region.position.x)];
 	}
 
 	_FORCE_INLINE_ Point *_get_point_unchecked(const Vector2i &p_id) {
-		return &points[p_id.y - region.position.y][p_id.x - region.position.x];
+		return &points[size_t(int64_t(p_id.y) - region.position.y) * size_t(region.size.x) + size_t(int64_t(p_id.x) - region.position.x)];
 	}
 
 	_FORCE_INLINE_ const Point *_get_point_unchecked(const Vector2i &p_id) const {
-		return &points[p_id.y - region.position.y][p_id.x - region.position.x];
+		return &points[size_t(int64_t(p_id.y) - region.position.y) * size_t(region.size.x) + size_t(int64_t(p_id.x) - region.position.x)];
 	}
 
 	void _get_nbors(Point *p_point, LocalVector<Point *> &r_nbors);
@@ -220,6 +196,7 @@ public:
 	void fill_weight_scale_region(const Rect2i &p_region, real_t p_weight_scale);
 
 	void clear();
+	~AStarGrid2D() override;
 
 	Vector2 get_point_position(const Vector2i &p_id) const;
 	TypedArray<Dictionary> get_point_data_in_region(const Rect2i &p_region) const;

@@ -60,25 +60,6 @@ private:
 	Vector<Triangle> triangles;
 	Vector<Vector3> vertices;
 
-	struct BVHCmpX {
-		bool operator()(const BVH *p_left, const BVH *p_right) const {
-			return p_left->center.x < p_right->center.x;
-		}
-	};
-
-	struct BVHCmpY {
-		bool operator()(const BVH *p_left, const BVH *p_right) const {
-			return p_left->center.y < p_right->center.y;
-		}
-	};
-	struct BVHCmpZ {
-		bool operator()(const BVH *p_left, const BVH *p_right) const {
-			return p_left->center.z < p_right->center.z;
-		}
-	};
-
-	int _create_bvh(BVH *p_bvh, BVH **p_bb, int p_from, int p_size, int p_depth, int &r_max_depth, int &r_max_alloc);
-
 	Vector<BVH> bvh;
 	int max_depth = 0;
 	bool valid = false;

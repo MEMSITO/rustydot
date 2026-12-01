@@ -35,6 +35,15 @@
 #include "core/math/aabb.h"
 
 #include <cfloat> // FLT_MAX
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+
+extern "C" {
+bool godot_bvh_partition(const void *bounds, size_t count, const Vector3 *center, const int32_t *order, size_t max_items, uint16_t *group_a, uint16_t *group_b, int32_t *count_a, int32_t *count_b);
+uint32_t godot_bvh_cutting_planes(const Vector3 *min, const Vector3 *neg_max, const Plane *planes, size_t plane_count, uint32_t *out);
+bool godot_bvh_selected_planes(const Vector3 *min, const Vector3 *neg_max, const Plane *planes, size_t plane_count, const uint32_t *ids, size_t id_count);
+}
 
 // special optimized version of axis aligned bounding box
 template <typename BOUNDS = AABB, typename POINT = Vector3>
@@ -110,6 +119,9 @@ struct BVH_ABB {
 	}
 
 	uint32_t find_cutting_planes(const typename BVH_ABB::ConvexHull &p_hull, uint32_t *p_plane_ids) const {
+		if constexpr (std::is_same_v<BOUNDS, AABB> && std::is_same_v<POINT, Vector3>) {
+			return godot_bvh_cutting_planes(&min, &neg_max, p_hull.planes, size_t(MAX(0, p_hull.num_planes)), p_plane_ids);
+		}
 		uint32_t count = 0;
 
 		for (int n = 0; n < p_hull.num_planes; n++) {
@@ -147,6 +159,9 @@ struct BVH_ABB {
 	}
 
 	bool intersects_convex_optimized(const ConvexHull &p_hull, const uint32_t *p_plane_ids, uint32_t p_num_planes) const {
+		if constexpr (std::is_same_v<BOUNDS, AABB> && std::is_same_v<POINT, Vector3>) {
+			return godot_bvh_selected_planes(&min, &neg_max, p_hull.planes, size_t(MAX(0, p_hull.num_planes)), p_plane_ids, p_num_planes);
+		}
 		Vector3 size = calculate_size();
 		Vector3 half_extents = size * 0.5;
 		Vector3 ofs = min + half_extents;

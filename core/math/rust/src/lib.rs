@@ -103,3 +103,6 @@ pub mod delaunay_2d;
 
 #[path = "geometry/delaunay_3d.rs"]
 pub mod delaunay_3d;
+
+#[path = "spatial/bvh.rs"]
+pub mod bvh;

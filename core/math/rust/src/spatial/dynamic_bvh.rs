@@ -89,6 +89,7 @@ fn max(a:Real,b:Real)->Real {if a>b {a}else{b}}
 
 
 /// A box represented by its two corners (not position and size).
+#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Volume { pub min: Vector3, pub max: Vector3 }
 impl Volume {
@@ -117,3 +118,69 @@ impl Volume {
 #[path = "../ffi/dynamic_bvh.rs"]
 pub mod ffi;
 pub use self::ffi::*;
+
+
+/// Layout of an engine node. Leaves use children[0] as opaque user data.
+/// Allocation remains in the engine's PagedAllocator to keep IDs and the
+/// address-based incremental rotation rule stable.
+#[repr(C)]
+pub struct TreeNode {
+    pub volume: Volume,
+    pub parent: *mut TreeNode,
+    pub children: [*mut TreeNode; 2],
+}
+
+impl Volume {
+    pub fn center(self) -> Vector3 { (self.min + self.max) / 2.0 }
+}
+
+/// Choose the first axis with the most balanced split, as in the original DBVT.
+pub fn best_split_axis(volumes: &[Volume], origin: Vector3) -> Option<usize> {
+    let axes = [Vector3::new(1.0,0.0,0.0), Vector3::new(0.0,1.0,0.0), Vector3::new(0.0,0.0,1.0)];
+    let mut counts = [[0usize; 2]; 3];
+    for volume in volumes {
+        let delta = volume.center() - origin;
+        for (axis, vector) in axes.iter().enumerate() {
+            counts[axis][usize::from(delta.dot(*vector) > 0.0)] += 1;
+        }
+    }
+    let mut best = None;
+    let mut imbalance = volumes.len();
+    for (axis, count) in counts.iter().enumerate() {
+        let difference = count[0].abs_diff(count[1]);
+        if count[0] != 0 && count[1] != 0 && difference < imbalance {
+            best = Some(axis);
+            imbalance = difference;
+        }
+    }
+    best
+}
+
+/// First pair with the least merged volume metric. Stable tie selection.
+pub fn best_merge_pair(volumes: &[Volume]) -> Option<(usize, usize)> {
+    if volumes.len() < 2 { return None; }
+    let mut best = (0, 1);
+    let mut score = Real::INFINITY;
+    for i in 0..volumes.len() {
+        for j in i+1..volumes.len() {
+            let size = volumes[i].merge(volumes[j]).size();
+            if size < score { score = size; best = (i, j); }
+        }
+    }
+    Some(best)
+}
+
+#[cfg(test)]
+mod topology_tests {
+    use super::*;
+    fn point(x: Real, y: Real) -> Volume {
+        let p = Vector3::new(x,y,0.0); Volume { min: p, max: p }
+    }
+    #[test]
+    fn first_pair_and_first_balanced_axis() {
+        let v = [point(-1.0,-1.0), point(1.0,1.0), point(1.0,-1.0), point(-1.0,1.0)];
+        assert_eq!(best_split_axis(&v, Vector3::ZERO), Some(0));
+        assert_eq!(best_merge_pair(&v), Some((0,2)));
+        assert_eq!(best_split_axis(&[v[0]; 3], v[0].center()), None);
+    }
+}

@@ -71,3 +71,5 @@ pub use crate::disjoint_set::ffi as disjoint_set;
 pub use crate::delaunay_2d::ffi as delaunay_2d;
 
 pub use crate::delaunay_3d::ffi as delaunay_3d;
+
+pub use crate::bvh::ffi as bvh;

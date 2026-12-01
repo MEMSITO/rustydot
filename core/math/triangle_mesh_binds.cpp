@@ -32,67 +32,24 @@
 
 #include "core/math/triangle_mesh.h"
 #include "core/object/class_db.h"
-#include "core/templates/sort_array.h"
+
+#include <cstddef>
 
 static_assert(sizeof(int) == sizeof(int32_t));
+static_assert(offsetof(TriangleMesh::BVH, aabb) == 0);
+static_assert(offsetof(TriangleMesh::BVH, center) == sizeof(AABB));
+static_assert(offsetof(TriangleMesh::BVH, left) == sizeof(AABB) + sizeof(Vector3));
+static_assert(offsetof(TriangleMesh::BVH, right) == offsetof(TriangleMesh::BVH, left) + sizeof(int32_t));
+static_assert(offsetof(TriangleMesh::BVH, face_index) == offsetof(TriangleMesh::BVH, right) + sizeof(int32_t));
+static_assert(sizeof(TriangleMesh::BVH) == (sizeof(AABB) + sizeof(Vector3) + 3 * sizeof(int32_t) + alignof(TriangleMesh::BVH) - 1) / alignof(TriangleMesh::BVH) * alignof(TriangleMesh::BVH));
+static_assert(offsetof(TriangleMesh::Triangle, normal) == 0);
+static_assert(offsetof(TriangleMesh::Triangle, indices) == sizeof(Vector3));
+static_assert(offsetof(TriangleMesh::Triangle, surface_index) == sizeof(Vector3) + 3 * sizeof(int32_t));
+static_assert(sizeof(TriangleMesh::Triangle) == sizeof(Vector3) + 4 * sizeof(int32_t));
 extern "C" {
-// Return 0=skip, 1=branch, 2=hit, -1=invalid/fail. Child indices are returned separately.
-using RustMeshVisit = int32_t (*)(void *, int32_t, int32_t *, int32_t *, Vector3 *, int32_t *);
-using RustMeshAccept = void (*)(void *, int32_t, const Vector3 *);
-bool godot_triangle_mesh_trace(void *context, int32_t root, int32_t count, const Vector3 *direction, real_t limit, RustMeshVisit visit, RustMeshAccept accept);
-bool godot_triangle_mesh_contains(void *context, int32_t root, int32_t count, RustMeshVisit visit);
-}
-
-int TriangleMesh::_create_bvh(BVH *p_bvh, BVH **p_bb, int p_from, int p_size, int p_depth, int &r_max_depth, int &r_max_alloc) {
-	if (p_depth > r_max_depth) {
-		r_max_depth = p_depth;
-	}
-
-	if (p_size == 1) {
-		return p_bb[p_from] - p_bvh;
-	} else if (p_size == 0) {
-		return -1;
-	}
-
-	AABB aabb;
-	aabb = p_bb[p_from]->aabb;
-	for (int i = 1; i < p_size; i++) {
-		aabb.merge_with(p_bb[p_from + i]->aabb);
-	}
-
-	int li = aabb.get_longest_axis_index();
-
-	switch (li) {
-		case Vector3::AXIS_X: {
-			SortArray<BVH *, BVHCmpX> sort_x;
-			sort_x.nth_element(0, p_size, p_size / 2, &p_bb[p_from]);
-			//sort_x.sort(&p_bb[p_from],p_size);
-		} break;
-		case Vector3::AXIS_Y: {
-			SortArray<BVH *, BVHCmpY> sort_y;
-			sort_y.nth_element(0, p_size, p_size / 2, &p_bb[p_from]);
-			//sort_y.sort(&p_bb[p_from],p_size);
-		} break;
-		case Vector3::AXIS_Z: {
-			SortArray<BVH *, BVHCmpZ> sort_z;
-			sort_z.nth_element(0, p_size, p_size / 2, &p_bb[p_from]);
-			//sort_z.sort(&p_bb[p_from],p_size);
-
-		} break;
-	}
-
-	int left = _create_bvh(p_bvh, p_bb, p_from, p_size / 2, p_depth + 1, r_max_depth, r_max_alloc);
-	int right = _create_bvh(p_bvh, p_bb, p_from + p_size / 2, p_size - p_size / 2, p_depth + 1, r_max_depth, r_max_alloc);
-
-	int index = r_max_alloc++;
-	BVH *_new = &p_bvh[index];
-	_new->aabb = aabb;
-	_new->center = aabb.get_center();
-	_new->face_index = -1;
-	_new->left = left;
-	_new->right = right;
-
-	return index;
+size_t godot_triangle_mesh_build_bvh(TriangleMesh::BVH *nodes, size_t count, size_t capacity, int32_t *depth);
+bool godot_triangle_mesh_query(const TriangleMesh::BVH *nodes, size_t node_count, const TriangleMesh::Triangle *triangles, size_t triangle_count, const Vector3 *vertices, size_t vertex_count, const Vector3 *from, const Vector3 *other, bool segment, Vector3 *point, Vector3 *normal, int32_t *surface, int32_t *face);
+bool godot_triangle_mesh_query_convex(const TriangleMesh::BVH *nodes, size_t node_count, const TriangleMesh::Triangle *triangles, size_t triangle_count, const Vector3 *vertices, size_t vertex_count, const Plane *planes, size_t plane_count, const Vector3 *points, size_t point_count, const Transform3D *scale);
 }
 
 void TriangleMesh::get_indices(Vector<int> *r_triangles_indices) const {
@@ -177,18 +134,11 @@ void TriangleMesh::create(const Vector<Vector3> &p_faces, const Vector<int32_t> 
 		}
 	}
 
-	Vector<BVH *> bwptrs;
-	bwptrs.resize(fc);
-	BVH **bwp = bwptrs.ptrw();
-	for (int i = 0; i < fc; i++) {
-		bwp[i] = &bw[i];
-	}
-
-	max_depth = 0;
-	int max_alloc = fc;
-	_create_bvh(bw, bwp, 0, fc, 1, max_depth, max_alloc);
-
-	bvh.resize(max_alloc); //resize back
+	int32_t depth = 0;
+	const size_t max_alloc = godot_triangle_mesh_build_bvh(bw, size_t(fc), size_t(bvh.size()), &depth);
+	ERR_FAIL_COND(max_alloc == 0);
+	max_depth = depth;
+	bvh.resize(max_alloc);
 
 	valid = true;
 }
@@ -197,124 +147,23 @@ bool TriangleMesh::intersect_segment(const Vector3 &p_begin, const Vector3 &p_en
 	if (!valid) {
 		return false;
 	}
-	Vector3 direction = (p_end - p_begin).normalized();
-	struct Context {
-		const BVH *nodes;
-		const Triangle *triangles;
-		const Vector3 *vertices;
-		const Vector3 *begin;
-		const Vector3 *other;
-		Vector3 *point;
-		Vector3 *normal;
-		int32_t *surface;
-		int32_t *face;
-	};
-	Context ctx{ bvh.ptr(), triangles.ptr(), vertices.ptr(), &p_begin, &p_end, &r_point, &r_normal, r_surf_index, r_face_index };
-	const bool hit = godot_triangle_mesh_trace(&ctx, bvh.size() - 1, bvh.size(), &direction, 1e10, [](void *opaque, int32_t node, int32_t *left, int32_t *right, Vector3 *point, int32_t *face) -> int32_t {
-				const auto &context = *static_cast<Context *>(opaque);
-				const BVH &b = context.nodes[node];
-				if (!b.aabb.intersects_segment(*context.begin, *context.other)) { return 0; }
-				if (b.face_index < 0) { *left = b.left; *right = b.right; return 1; }
-				const Triangle &tri = context.triangles[b.face_index];
-				Face3 f3(context.vertices[tri.indices[0]], context.vertices[tri.indices[1]], context.vertices[tri.indices[2]]);
-				if (!f3.intersects_segment(*context.begin, *context.other, point)) { return 0; }
-				*face = b.face_index;
-				return 2; }, [](void *opaque, int32_t face, const Vector3 *point) {
-				auto &context = *static_cast<Context *>(opaque);
-				const Triangle &tri = context.triangles[face];
-				Face3 f3(context.vertices[tri.indices[0]], context.vertices[tri.indices[1]], context.vertices[tri.indices[2]]);
-				*context.point = *point;
-				*context.normal = f3.get_plane().get_normal();
-				if (context.surface) { *context.surface = tri.surface_index; }
-				if (context.face) { *context.face = face; } });
-	if (hit && direction.dot(r_normal) > 0) {
-		r_normal = -r_normal;
-	}
-	return hit;
+	return godot_triangle_mesh_query(bvh.ptr(), bvh.size(), triangles.ptr(), triangles.size(), vertices.ptr(), vertices.size(), &p_begin, &p_end, true, &r_point, &r_normal, r_surf_index, r_face_index);
 }
 
 bool TriangleMesh::intersect_ray(const Vector3 &p_begin, const Vector3 &p_dir, Vector3 &r_point, Vector3 &r_normal, int32_t *r_surf_index, int32_t *r_face_index) const {
 	if (!valid) {
 		return false;
 	}
-	Vector3 direction = p_dir;
-	struct Context {
-		const BVH *nodes;
-		const Triangle *triangles;
-		const Vector3 *vertices;
-		const Vector3 *begin;
-		const Vector3 *other;
-		Vector3 *point;
-		Vector3 *normal;
-		int32_t *surface;
-		int32_t *face;
-	};
-	Context ctx{ bvh.ptr(), triangles.ptr(), vertices.ptr(), &p_begin, &p_dir, &r_point, &r_normal, r_surf_index, r_face_index };
-	const bool hit = godot_triangle_mesh_trace(&ctx, bvh.size() - 1, bvh.size(), &direction, 1e20, [](void *opaque, int32_t node, int32_t *left, int32_t *right, Vector3 *point, int32_t *face) -> int32_t {
-				const auto &context = *static_cast<Context *>(opaque);
-				const BVH &b = context.nodes[node];
-				if (!b.aabb.intersects_ray(*context.begin, *context.other)) { return 0; }
-				if (b.face_index < 0) { *left = b.left; *right = b.right; return 1; }
-				const Triangle &tri = context.triangles[b.face_index];
-				Face3 f3(context.vertices[tri.indices[0]], context.vertices[tri.indices[1]], context.vertices[tri.indices[2]]);
-				if (!f3.intersects_ray(*context.begin, *context.other, point)) { return 0; }
-				*face = b.face_index;
-				return 2; }, [](void *opaque, int32_t face, const Vector3 *point) {
-				auto &context = *static_cast<Context *>(opaque);
-				const Triangle &tri = context.triangles[face];
-				Face3 f3(context.vertices[tri.indices[0]], context.vertices[tri.indices[1]], context.vertices[tri.indices[2]]);
-				*context.point = *point;
-				*context.normal = f3.get_plane().get_normal();
-				if (context.surface) { *context.surface = tri.surface_index; }
-				if (context.face) { *context.face = face; } });
-	if (hit && direction.dot(r_normal) > 0) {
-		r_normal = -r_normal;
-	}
-	return hit;
+	return godot_triangle_mesh_query(bvh.ptr(), bvh.size(), triangles.ptr(), triangles.size(), vertices.ptr(), vertices.size(), &p_begin, &p_dir, false, &r_point, &r_normal, r_surf_index, r_face_index);
 }
 
 bool TriangleMesh::inside_convex_shape(const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count, Vector3 p_scale) const {
 	if (!valid) {
 		return false;
 	}
+	ERR_FAIL_COND_V(p_plane_count < 0 || p_point_count < 0, false);
 	Transform3D scale(Basis().scaled(p_scale));
-	struct Context {
-		const BVH *nodes;
-		const Triangle *triangles;
-		const Vector3 *vertices;
-		const Plane *planes;
-		int plane_count;
-		const Vector3 *points;
-		int point_count;
-		const Transform3D *scale;
-	};
-	Context ctx{ bvh.ptr(), triangles.ptr(), vertices.ptr(), p_planes, p_plane_count, p_points, p_point_count, &scale };
-	return godot_triangle_mesh_contains(&ctx, bvh.size() - 1, bvh.size(),
-			[](void *opaque, int32_t node, int32_t *left, int32_t *right, Vector3 *, int32_t *) -> int32_t {
-				const auto &context = *static_cast<Context *>(opaque);
-				const BVH &b = context.nodes[node];
-				if (!context.scale->xform(b.aabb).intersects_convex_shape(context.planes, context.plane_count, context.points, context.point_count)) {
-					return -1;
-				}
-				if (context.scale->xform(b.aabb).inside_convex_shape(context.planes, context.plane_count)) {
-					return 0;
-				}
-				if (b.face_index < 0) {
-					*left = b.left;
-					*right = b.right;
-					return 1;
-				}
-				const Triangle &tri = context.triangles[b.face_index];
-				for (int j = 0; j < 3; ++j) {
-					Vector3 point = context.scale->xform(context.vertices[tri.indices[j]]);
-					for (int i = 0; i < context.plane_count; ++i) {
-						if (context.planes[i].is_point_over(point)) {
-							return -1;
-						}
-					}
-				}
-				return 0;
-			});
+	return godot_triangle_mesh_query_convex(bvh.ptr(), bvh.size(), triangles.ptr(), triangles.size(), vertices.ptr(), vertices.size(), p_planes, size_t(p_plane_count), p_points, size_t(p_point_count), &scale);
 }
 
 bool TriangleMesh::is_valid() const {

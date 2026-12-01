@@ -76,3 +76,24 @@ pub unsafe extern "C" fn godot_astar_solve(ctx: Point, cb: *const Callbacks, beg
     }
     false
 }
+
+// An alternative entry point for graph AStar (not JPS): fetch the neighbors
+// in one ordered batch. The old ABI remains available for lazy grid jumping.
+type BulkNeighbors = unsafe extern "C" fn(Point, Point, *mut *const Point) -> usize;
+
+/// # Safety
+/// Same contract as godot_astar_solve. The returned neighbor buffer must
+/// remain readable until copied, and the callback must return its exact size.
+#[no_mangle]
+pub unsafe extern "C" fn godot_astar_solve_bulk(ctx: Point, cb: *const Callbacks, bulk: BulkNeighbors,
+    begin: Point, end: Point, partial: bool, closest: *mut Point) -> bool {
+    let cb = &*cb;
+    solve(begin,end,partial,&mut *closest,
+        |p| (cb.enabled)(ctx,p),
+        |p| {let mut data=std::ptr::null();let n=bulk(ctx,p,&mut data);
+            if n==0 {Vec::new()} else {std::slice::from_raw_parts(data,n).to_vec()}},
+        |p,e,w| (cb.edge)(ctx,p,e,w),
+        |p,e| (cb.estimate)(ctx,p,e),
+        |p,e| (cb.compute)(ctx,p,e),
+        |p,e| (cb.previous)(ctx,p,e))
+}

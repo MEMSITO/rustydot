@@ -68,3 +68,29 @@ pub unsafe extern "C" fn godot_astar_grid_neighbors(mask:*const bool,mask_len:us
     for (i,p) in points[..count].iter().enumerate() {*out.add(i*2)=p.0;*out.add(i*2+1)=p.1;}
     count
 }
+
+
+/// # Safety
+/// All output pointers must be valid. The returned owner must be released once
+/// with godot_astar_grid_storage_free, after all borrowed pointers are unused.
+#[no_mangle]
+pub unsafe extern "C" fn godot_astar_grid_storage_new(ox: i32, oy: i32, width: i32, height: i32,
+    offset: *const crate::vector2::Vector2, cell: *const crate::vector2::Vector2, shape: i32,
+    points: *mut *mut GridPoint, solid: *mut *mut bool, solid_len: *mut usize) -> *mut GridStorage {
+    if offset.is_null() || cell.is_null() || points.is_null() || solid.is_null() || solid_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Some(storage) = GridStorage::new(ox, oy, width, height, *offset, *cell, shape) else { return std::ptr::null_mut(); };
+    let mut storage = Box::new(storage);
+    *points = if storage.points.is_empty() { std::ptr::null_mut() } else { storage.points.as_mut_ptr() };
+    *solid = storage.solid.as_mut_ptr();
+    *solid_len = storage.solid.len();
+    Box::into_raw(storage)
+}
+
+/// # Safety
+/// The pointer must be null or an owner returned by storage_new. Release once.
+#[no_mangle]
+pub unsafe extern "C" fn godot_astar_grid_storage_free(storage: *mut GridStorage) {
+    if !storage.is_null() { drop(Box::from_raw(storage)); }
+}

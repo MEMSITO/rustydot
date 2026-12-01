@@ -49,6 +49,8 @@ struct RustAStarCallbacks {
 };
 extern "C" {
 bool godot_astar_solve(void *ctx, const RustAStarCallbacks *cb, void *begin, void *end, bool partial, void **closest);
+using RustAStarBulkNeighbors = size_t (*)(void *, void *, void *const **);
+bool godot_astar_solve_bulk(void *ctx, const RustAStarCallbacks *cb, RustAStarBulkNeighbors bulk, void *begin, void *end, bool partial, void **closest);
 real_t godot_astar_grid_heuristic(int32_t kind, int32_t x, int32_t y, int32_t tx, int32_t ty);
 bool godot_astar_grid_jump(const bool *mask, size_t mask_len, int32_t ox, int32_t oy, int32_t width, int32_t height, int32_t mode, int32_t fx, int32_t fy, int32_t tx, int32_t ty, int32_t ex, int32_t ey, int32_t *rx, int32_t *ry);
 size_t godot_astar_grid_neighbors(const bool *mask, size_t mask_len, int32_t ox, int32_t oy, int32_t width, int32_t height, int32_t mode, int32_t x, int32_t y, int32_t *out);

@@ -32,6 +32,8 @@
 
 #include "core/math/dynamic_bvh.h"
 
+#include <cstddef>
+
 void DynamicBVH::_delete_node(Node *p_node) {
 	node_allocator.free(p_node);
 }
@@ -60,74 +62,39 @@ DynamicBVH::Node *DynamicBVH::_create_node_with_volume(Node *p_parent, const Vol
 	return node;
 }
 
+extern "C" {
+using RustBVHAllocate = void *(*)(void *, void *, const Vector3 *, const Vector3 *);
+using RustBVHFree = void (*)(void *, void *);
+void *godot_dynamic_bvh_insert(void *context, void *root, void *start, void *leaf, uint32_t *tie, RustBVHAllocate alloc);
+void *godot_dynamic_bvh_remove(void *context, void **root, void *leaf, RustBVHFree free_node);
+void *godot_dynamic_bvh_rebuild(void *context, void *leaves, size_t count, size_t threshold, RustBVHAllocate alloc);
+void *godot_dynamic_bvh_rotate(void *node, void **root);
+}
+
+void *DynamicBVH::_rust_allocate_node(void *p_context, void *p_parent, const Vector3 *p_min, const Vector3 *p_max) {
+	static_assert(sizeof(Volume) == 2 * sizeof(Vector3));
+	static_assert(offsetof(Volume, min) == 0);
+	static_assert(offsetof(Volume, max) == sizeof(Vector3));
+	static_assert(offsetof(Node, volume) == 0);
+	static_assert(offsetof(Node, parent) == sizeof(Volume));
+	static_assert(offsetof(Node, children) == sizeof(Volume) + sizeof(void *));
+	static_assert(sizeof(Node) == (sizeof(Volume) + 3 * sizeof(void *) + alignof(Node) - 1) / alignof(Node) * alignof(Node));
+	return static_cast<DynamicBVH *>(p_context)->_create_node_with_volume(static_cast<Node *>(p_parent), Volume{ *p_min, *p_max }, nullptr);
+}
+
+void DynamicBVH::_rust_free_node(void *p_context, void *p_node) {
+	static_cast<DynamicBVH *>(p_context)->_delete_node(static_cast<Node *>(p_node));
+}
+
 void DynamicBVH::_insert_leaf(Node *p_root, Node *p_leaf) {
-	if (!bvh_root) {
-		bvh_root = p_leaf;
-		p_leaf->parent = nullptr;
-	} else {
-		if (!p_root->is_leaf()) {
-			do {
-				p_root = p_root->children[p_leaf->volume.select_by_proximity(
-						p_root->children[0]->volume,
-						p_root->children[1]->volume,
-						tiebreaker)];
-			} while (!p_root->is_leaf());
-		}
-		Node *prev = p_root->parent;
-		Node *node = _create_node_with_volume(prev, p_leaf->volume.merge(p_root->volume), nullptr);
-		if (prev) {
-			prev->children[p_root->get_index_in_parent()] = node;
-			node->children[0] = p_root;
-			p_root->parent = node;
-			node->children[1] = p_leaf;
-			p_leaf->parent = node;
-			do {
-				if (!prev->volume.contains(node->volume)) {
-					prev->volume = prev->children[0]->volume.merge(prev->children[1]->volume);
-				} else {
-					break;
-				}
-				node = prev;
-			} while (nullptr != (prev = node->parent));
-		} else {
-			node->children[0] = p_root;
-			p_root->parent = node;
-			node->children[1] = p_leaf;
-			p_leaf->parent = node;
-			bvh_root = node;
-		}
-	}
+	bvh_root = static_cast<Node *>(godot_dynamic_bvh_insert(this, bvh_root, p_root, p_leaf, &tiebreaker, _rust_allocate_node));
 }
 
 DynamicBVH::Node *DynamicBVH::_remove_leaf(Node *r_leaf) {
-	if (r_leaf == bvh_root) {
-		bvh_root = nullptr;
-		return (nullptr);
-	} else {
-		Node *parent = r_leaf->parent;
-		Node *prev = parent->parent;
-		Node *sibling = parent->children[1 - r_leaf->get_index_in_parent()];
-		if (prev) {
-			prev->children[parent->get_index_in_parent()] = sibling;
-			sibling->parent = prev;
-			_delete_node(parent);
-			while (prev) {
-				const Volume pb = prev->volume;
-				prev->volume = prev->children[0]->volume.merge(prev->children[1]->volume);
-				if (pb.is_not_equal_to(prev->volume)) {
-					prev = prev->parent;
-				} else {
-					break;
-				}
-			}
-			return (prev ? prev : bvh_root);
-		} else {
-			bvh_root = sibling;
-			sibling->parent = nullptr;
-			_delete_node(parent);
-			return (bvh_root);
-		}
-	}
+	void *root = bvh_root;
+	Node *base = static_cast<Node *>(godot_dynamic_bvh_remove(this, &root, r_leaf, _rust_free_node));
+	bvh_root = static_cast<Node *>(root);
+	return base;
 }
 
 void DynamicBVH::_fetch_leaves(Node *p_root, LocalVector<Node *> &r_leaves, int p_depth) {
@@ -140,150 +107,22 @@ void DynamicBVH::_fetch_leaves(Node *p_root, LocalVector<Node *> &r_leaves, int 
 	}
 }
 
-// Partitions leaves such that leaves[0, n) are on the
-// left of axis, and leaves[n, count) are on the right
-// of axis. returns N.
-int DynamicBVH::_split(Node **r_leaves, int p_count, const Vector3 &p_org, const Vector3 &p_axis) {
-	int begin = 0;
-	int end = p_count;
-	for (;;) {
-		while (begin != end && r_leaves[begin]->is_left_of_axis(p_org, p_axis)) {
-			++begin;
-		}
-
-		if (begin == end) {
-			break;
-		}
-
-		while (begin != end && !r_leaves[end - 1]->is_left_of_axis(p_org, p_axis)) {
-			--end;
-		}
-
-		if (begin == end) {
-			break;
-		}
-
-		// swap out of place nodes
-		--end;
-		Node *temp = r_leaves[begin];
-		r_leaves[begin] = r_leaves[end];
-		r_leaves[end] = temp;
-		++begin;
-	}
-
-	return begin;
-}
-
-DynamicBVH::Volume DynamicBVH::_bounds(Node **r_leaves, int p_count) {
-	Volume volume = r_leaves[0]->volume;
-	for (int i = 1, ni = p_count; i < ni; ++i) {
-		volume = volume.merge(r_leaves[i]->volume);
-	}
-	return (volume);
-}
-
 void DynamicBVH::_bottom_up(Node **r_leaves, int p_count) {
-	while (p_count > 1) {
-		real_t minsize = Math::INF;
-		int minidx[2] = { -1, -1 };
-		for (int i = 0; i < p_count; ++i) {
-			for (int j = i + 1; j < p_count; ++j) {
-				const real_t sz = r_leaves[i]->volume.merge(r_leaves[j]->volume).get_size();
-				if (sz < minsize) {
-					minsize = sz;
-					minidx[0] = i;
-					minidx[1] = j;
-				}
-			}
-		}
-		Node *n[] = { r_leaves[minidx[0]], r_leaves[minidx[1]] };
-		Node *p = _create_node_with_volume(nullptr, n[0]->volume.merge(n[1]->volume), nullptr);
-		p->children[0] = n[0];
-		p->children[1] = n[1];
-		n[0]->parent = p;
-		n[1]->parent = p;
-		r_leaves[minidx[0]] = p;
-		r_leaves[minidx[1]] = r_leaves[p_count - 1];
-		--p_count;
-	}
+	ERR_FAIL_COND(p_count <= 0);
+	r_leaves[0] = static_cast<Node *>(godot_dynamic_bvh_rebuild(this, r_leaves, size_t(p_count), 0, _rust_allocate_node));
 }
 
 DynamicBVH::Node *DynamicBVH::_top_down(Node **r_leaves, int p_count, int p_bu_threshold) {
-	static const Vector3 axis[] = { Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1) };
-
-	ERR_FAIL_COND_V(p_bu_threshold <= 1, nullptr);
-	if (p_count > 1) {
-		if (p_count > p_bu_threshold) {
-			const Volume vol = _bounds(r_leaves, p_count);
-			const Vector3 org = vol.get_center();
-			int partition;
-			int bestaxis = -1;
-			int bestmidp = p_count;
-			int splitcount[3][2] = { { 0, 0 }, { 0, 0 }, { 0, 0 } };
-			int i;
-			for (i = 0; i < p_count; ++i) {
-				const Vector3 x = r_leaves[i]->volume.get_center() - org;
-				for (int j = 0; j < 3; ++j) {
-					++splitcount[j][x.dot(axis[j]) > 0 ? 1 : 0];
-				}
-			}
-			for (i = 0; i < 3; ++i) {
-				if ((splitcount[i][0] > 0) && (splitcount[i][1] > 0)) {
-					const int midp = (int)Math::abs(real_t(splitcount[i][0] - splitcount[i][1]));
-					if (midp < bestmidp) {
-						bestaxis = i;
-						bestmidp = midp;
-					}
-				}
-			}
-			if (bestaxis >= 0) {
-				partition = _split(r_leaves, p_count, org, axis[bestaxis]);
-				ERR_FAIL_COND_V(partition == 0 || partition == p_count, nullptr);
-			} else {
-				partition = p_count / 2 + 1;
-			}
-
-			Node *node = _create_node_with_volume(nullptr, vol, nullptr);
-			node->children[0] = _top_down(&r_leaves[0], partition, p_bu_threshold);
-			node->children[1] = _top_down(&r_leaves[partition], p_count - partition, p_bu_threshold);
-			node->children[0]->parent = node;
-			node->children[1]->parent = node;
-			return (node);
-		} else {
-			_bottom_up(r_leaves, p_count);
-			return (r_leaves[0]);
-		}
-	}
-	return (r_leaves[0]);
+	ERR_FAIL_COND_V(p_bu_threshold <= 1 || p_count <= 0, nullptr);
+	return static_cast<Node *>(godot_dynamic_bvh_rebuild(this, r_leaves, size_t(p_count), size_t(p_bu_threshold), _rust_allocate_node));
 }
 
 DynamicBVH::Node *DynamicBVH::_node_sort(Node *r_node, Node *&r_root) {
-	Node *p = r_node->parent;
 	ERR_FAIL_COND_V(!r_node->is_internal(), nullptr);
-	if (p > r_node) {
-		const int i = r_node->get_index_in_parent();
-		const int j = 1 - i;
-		Node *s = p->children[j];
-		Node *q = p->parent;
-		ERR_FAIL_COND_V(r_node != p->children[i], nullptr);
-		if (q) {
-			q->children[p->get_index_in_parent()] = r_node;
-		} else {
-			r_root = r_node;
-		}
-		s->parent = r_node;
-		p->parent = r_node;
-		r_node->parent = q;
-		p->children[0] = r_node->children[0];
-		p->children[1] = r_node->children[1];
-		r_node->children[0]->parent = p;
-		r_node->children[1]->parent = p;
-		r_node->children[i] = p;
-		r_node->children[j] = s;
-		SWAP(p->volume, r_node->volume);
-		return (p);
-	}
-	return (r_node);
+	void *root = r_root;
+	Node *result = static_cast<Node *>(godot_dynamic_bvh_rotate(r_node, &root));
+	r_root = static_cast<Node *>(root);
+	return result;
 }
 
 void DynamicBVH::clear() {
@@ -304,6 +143,7 @@ void DynamicBVH::optimize_bottom_up() {
 }
 
 void DynamicBVH::optimize_top_down(int p_bu_threshold) {
+	ERR_FAIL_COND(p_bu_threshold <= 1);
 	if (bvh_root) {
 		LocalVector<Node *> leaves;
 		_fetch_leaves(bvh_root, leaves);

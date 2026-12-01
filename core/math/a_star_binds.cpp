@@ -320,7 +320,7 @@ bool AStar3D::_solve(Point *p_begin_point, Point *p_end_point, bool p_allow_part
 	using P = Point;
 	struct Context {
 		AStar3D *self;
-		LocalVector<P *> neighbors;
+		LocalVector<void *> neighbors;
 	};
 	Context ctx;
 	ctx.self = this;
@@ -355,7 +355,14 @@ bool AStar3D::_solve(Point *p_begin_point, Point *p_end_point, bool p_allow_part
 		[](void *, void *a, void *b) { static_cast<P *>(a)->prev_point = static_cast<P *>(b); },
 	};
 	void *closest = nullptr;
-	bool found = godot_astar_solve(&ctx, &callbacks, p_begin_point, p_end_point, p_allow_partial_path, &closest);
+	bool found = godot_astar_solve_bulk(&ctx, &callbacks, [](void *c, void *p, void *const **r_neighbors) -> size_t {
+		auto &context = *static_cast<Context *>(c);
+		context.neighbors.clear();
+		for (const auto &kv : static_cast<P *>(p)->neighbors) {
+			context.neighbors.push_back(kv.value);
+		}
+		*r_neighbors = context.neighbors.ptr();
+		return context.neighbors.size(); }, p_begin_point, p_end_point, p_allow_partial_path, &closest);
 	last_closest_point = static_cast<P *>(closest);
 	return found;
 }
@@ -795,7 +802,7 @@ bool AStar2D::_solve(AStar3D::Point *p_begin_point, AStar3D::Point *p_end_point,
 	using P = AStar3D::Point;
 	struct Context {
 		AStar2D *self;
-		LocalVector<P *> neighbors;
+		LocalVector<void *> neighbors;
 	};
 	Context ctx;
 	ctx.self = this;
@@ -830,7 +837,14 @@ bool AStar2D::_solve(AStar3D::Point *p_begin_point, AStar3D::Point *p_end_point,
 		[](void *, void *a, void *b) { static_cast<P *>(a)->prev_point = static_cast<P *>(b); },
 	};
 	void *closest = nullptr;
-	bool found = godot_astar_solve(&ctx, &callbacks, p_begin_point, p_end_point, p_allow_partial_path, &closest);
+	bool found = godot_astar_solve_bulk(&ctx, &callbacks, [](void *c, void *p, void *const **r_neighbors) -> size_t {
+		auto &context = *static_cast<Context *>(c);
+		context.neighbors.clear();
+		for (const auto &kv : static_cast<P *>(p)->neighbors) {
+			context.neighbors.push_back(kv.value);
+		}
+		*r_neighbors = context.neighbors.ptr();
+		return context.neighbors.size(); }, p_begin_point, p_end_point, p_allow_partial_path, &closest);
 	astar.last_closest_point = static_cast<P *>(closest);
 	return found;
 }

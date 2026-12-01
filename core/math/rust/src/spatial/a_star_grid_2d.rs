@@ -64,7 +64,7 @@
 
 use crate::math_defs::Real;
 type P = (i32,i32);
-// Godot owns the padded, row-major mask. No allocation or callback per cell.
+// Borrow the padded, row-major mask; GridStorage owns it for AStarGrid2D.
 struct Mask<'a> { cells: &'a [bool], ox:i32, oy:i32, width:i32, height:i32 }
 impl Mask<'_> {
     fn walkable(&self,p:P)->bool {
@@ -152,3 +152,81 @@ mod tests {
 #[path = "../ffi/a_star_grid_2d.rs"]
 pub mod ffi;
 pub use self::ffi::*;
+
+
+/// Stable, row-major grid storage. C++ borrows the two buffers until the grid
+/// is rebuilt or destroyed; neither buffer may be resized while borrowed.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct GridPoint {
+    pub id: crate::vector2i::Vector2i,
+    pub pos: crate::vector2::Vector2,
+    pub weight_scale: Real,
+    pub prev_point: *mut GridPoint,
+}
+
+pub struct GridStorage {
+    pub(crate) points: Box<[GridPoint]>,
+    pub(crate) solid: Box<[bool]>,
+}
+
+impl GridStorage {
+    pub fn new(ox: i32, oy: i32, width: i32, height: i32, offset: crate::vector2::Vector2,
+               cell: crate::vector2::Vector2, shape: i32) -> Option<Self> {
+        use crate::{vector2::Vector2, vector2i::Vector2i};
+        if width < 0 || height < 0 { return None; }
+        ox.checked_add(width)?;
+        oy.checked_add(height)?;
+        let w = width as usize;
+        let h = height as usize;
+        let count = w.checked_mul(h)?;
+        let stride = w.checked_add(2)?;
+        let mask_count = stride.checked_mul(h.checked_add(2)?)?;
+        let mut points = Vec::new();
+        points.try_reserve_exact(count).ok()?;
+        let mut solid = Vec::new();
+        solid.try_reserve_exact(mask_count).ok()?;
+        solid.resize(mask_count, true);
+        let half = Vector2::new(cell.x / 2.0, cell.y / 2.0);
+        for row in 0..h {
+            let y = oy + row as i32;
+            for col in 0..w {
+                let x = ox + col as i32;
+                let pos = match shape {
+                    1 => offset + (half + Vector2::new(x.wrapping_add(y) as Real * half.x, y.wrapping_sub(x) as Real * half.y)),
+                    2 => offset + (half + Vector2::new(x.wrapping_sub(y) as Real * half.x, x.wrapping_add(y) as Real * half.y)),
+                    0 => offset + Vector2::new(x as Real * cell.x, y as Real * cell.y),
+                    _ => offset,
+                };
+                points.push(GridPoint { id: Vector2i::new(x, y), pos, weight_scale: 1.0, prev_point: std::ptr::null_mut() });
+                solid[(row + 1) * stride + col + 1] = false;
+            }
+        }
+        Some(Self { points: points.into_boxed_slice(), solid: solid.into_boxed_slice() })
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+    use crate::vector2::Vector2;
+    #[test]
+    fn row_major_padded_mask_and_positions() {
+        let grid = GridStorage::new(-2, 4, 3, 2, Vector2::new(1.0, 2.0), Vector2::new(4.0, 6.0), 0).unwrap();
+        assert_eq!(grid.points.len(), 6);
+        assert_eq!(grid.points[4].id, crate::vector2i::Vector2i::new(-1, 5));
+        assert_eq!(grid.points[4].pos, Vector2::new(-3.0, 32.0));
+        assert!(grid.points[4].prev_point.is_null());
+        assert_eq!(grid.solid.as_ref(), &[true,true,true,true,true,true,false,false,false,true,true,false,false,false,true,true,true,true,true,true]);
+    }
+    #[test]
+    fn isometric_and_empty() {
+        let grid = GridStorage::new(2, 1, 1, 1, Vector2::new(1.0, 2.0), Vector2::new(4.0, 6.0), 1).unwrap();
+        assert_eq!(grid.points[0].pos, Vector2::new(9.0, 2.0));
+        let empty = GridStorage::new(0, 0, 0, 2, Vector2::default(), Vector2::default(), 0).unwrap();
+        assert!(empty.points.is_empty());
+        assert_eq!(empty.solid.len(), 8);
+        assert!(empty.solid.iter().all(|&v| v));
+        assert!(GridStorage::new(0, 0, -1, 1, Vector2::default(), Vector2::default(), 0).is_none());
+    }
+}

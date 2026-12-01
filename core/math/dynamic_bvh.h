@@ -227,8 +227,8 @@ private:
 	_FORCE_INLINE_ void _insert_leaf(Node *p_root, Node *p_leaf);
 	_FORCE_INLINE_ Node *_remove_leaf(Node *r_leaf);
 	void _fetch_leaves(Node *p_root, LocalVector<Node *> &r_leaves, int p_depth = -1);
-	static int _split(Node **r_leaves, int p_count, const Vector3 &p_org, const Vector3 &p_axis);
-	static Volume _bounds(Node **r_leaves, int p_count);
+	static void *_rust_allocate_node(void *p_context, void *p_parent, const Vector3 *p_min, const Vector3 *p_max);
+	static void _rust_free_node(void *p_context, void *p_node);
 	void _bottom_up(Node **r_leaves, int p_count);
 	Node *_top_down(Node **r_leaves, int p_count, int p_bu_threshold);
 	Node *_node_sort(Node *r_node, Node *&r_root);

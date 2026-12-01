@@ -36,6 +36,8 @@
 #include "core/object/class_db.h"
 #include "core/variant/typed_array.h"
 
+#include <cstddef>
+
 static real_t heuristic_euclidean(const Vector2i &p_from, const Vector2i &p_to) {
 	return godot_astar_grid_heuristic(0, p_from.x, p_from.y, p_to.x, p_to.y);
 }
@@ -115,50 +117,46 @@ AStarGrid2D::CellShape AStarGrid2D::get_cell_shape() const {
 	return cell_shape;
 }
 
+extern "C" {
+void *godot_astar_grid_storage_new(int32_t ox, int32_t oy, int32_t width, int32_t height, const Vector2 *offset, const Vector2 *cell, int32_t shape, void **points, bool **solid, size_t *solid_len);
+void godot_astar_grid_storage_free(void *storage);
+}
+
+void AStarGrid2D::_release_grid_storage() {
+	godot_astar_grid_storage_free(grid_storage);
+	grid_storage = nullptr;
+	points = nullptr;
+	solid_mask = nullptr;
+	solid_mask_len = 0;
+	end = nullptr;
+	last_closest_point = nullptr;
+}
+
+AStarGrid2D::~AStarGrid2D() {
+	_release_grid_storage();
+}
+
 void AStarGrid2D::update() {
 	if (!dirty) {
 		return;
 	}
-
-	points.clear();
-	solid_mask.clear();
-
-	const int32_t end_x = region.get_end().x;
-	const int32_t end_y = region.get_end().y;
-	const Vector2 half_cell_size = cell_size / 2;
-	for (int32_t x = region.position.x; x < end_x + 2; x++) {
-		solid_mask.push_back(true);
-	}
-
-	for (int32_t y = region.position.y; y < end_y; y++) {
-		LocalVector<Point> line;
-		solid_mask.push_back(true);
-		for (int32_t x = region.position.x; x < end_x; x++) {
-			Vector2 v = offset;
-			switch (cell_shape) {
-				case CELL_SHAPE_ISOMETRIC_RIGHT:
-					v += half_cell_size + Vector2(x + y, y - x) * half_cell_size;
-					break;
-				case CELL_SHAPE_ISOMETRIC_DOWN:
-					v += half_cell_size + Vector2(x - y, x + y) * half_cell_size;
-					break;
-				case CELL_SHAPE_SQUARE:
-					v += Vector2(x, y) * cell_size;
-					break;
-				default:
-					break;
-			}
-			line.push_back(Point(Vector2i(x, y), v));
-			solid_mask.push_back(false);
-		}
-		solid_mask.push_back(true);
-		points.push_back(std::move(line));
-	}
-
-	for (int32_t x = region.position.x; x < end_x + 2; x++) {
-		solid_mask.push_back(true);
-	}
-
+	static_assert(sizeof(Vector2i) == 2 * sizeof(int32_t));
+	static_assert(sizeof(Vector2) == 2 * sizeof(real_t));
+	static_assert(offsetof(Point, id) == 0);
+	static_assert(offsetof(Point, pos) == sizeof(Vector2i));
+	static_assert(offsetof(Point, weight_scale) == sizeof(Vector2i) + sizeof(Vector2));
+	static_assert(offsetof(Point, prev_point) == (sizeof(Vector2i) + sizeof(Vector2) + sizeof(real_t) + alignof(void *) - 1) / alignof(void *) * alignof(void *));
+	static_assert(sizeof(Point) == (offsetof(Point, prev_point) + sizeof(void *) + alignof(Point) - 1) / alignof(Point) * alignof(Point));
+	void *new_points = nullptr;
+	bool *new_solid = nullptr;
+	size_t new_solid_len = 0;
+	void *new_storage = godot_astar_grid_storage_new(region.position.x, region.position.y, region.size.x, region.size.y, &offset, &cell_size, int32_t(cell_shape), &new_points, &new_solid, &new_solid_len);
+	ERR_FAIL_NULL_MSG(new_storage, "Failed to allocate AStarGrid2D storage.");
+	_release_grid_storage();
+	grid_storage = new_storage;
+	points = static_cast<Point *>(new_points);
+	solid_mask = new_solid;
+	solid_mask_len = new_solid_len;
 	dirty = false;
 }
 
@@ -265,13 +263,13 @@ void AStarGrid2D::fill_weight_scale_region(const Rect2i &p_region, real_t p_weig
 
 AStarGrid2D::Point *AStarGrid2D::_jump(Point *p_from, Point *p_to) {
 	int32_t x = 0, y = 0;
-	bool found = godot_astar_grid_jump(solid_mask.ptr(), solid_mask.size(), region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_from->id.x, p_from->id.y, p_to->id.x, p_to->id.y, end->id.x, end->id.y, &x, &y);
+	bool found = godot_astar_grid_jump(solid_mask, solid_mask_len, region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_from->id.x, p_from->id.y, p_to->id.x, p_to->id.y, end->id.x, end->id.y, &x, &y);
 	return found ? _get_point_unchecked(x, y) : nullptr;
 }
 
 void AStarGrid2D::_get_nbors(Point *p_point, LocalVector<Point *> &r_nbors) {
 	int32_t ids[16];
-	size_t count = godot_astar_grid_neighbors(solid_mask.ptr(), solid_mask.size(), region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_point->id.x, p_point->id.y, ids);
+	size_t count = godot_astar_grid_neighbors(solid_mask, solid_mask_len, region.position.x, region.position.y, region.size.x, region.size.y, int32_t(diagonal_mode), p_point->id.x, p_point->id.y, ids);
 	for (size_t i = 0; i < count; ++i) {
 		r_nbors.push_back(_get_point_unchecked(ids[2 * i], ids[2 * i + 1]));
 	}
@@ -336,7 +334,7 @@ real_t AStarGrid2D::_compute_cost(const Vector2i &p_from_id, const Vector2i &p_t
 }
 
 void AStarGrid2D::clear() {
-	points.clear();
+	_release_grid_storage();
 	region = Rect2i();
 }
 
@@ -359,7 +357,7 @@ TypedArray<Dictionary> AStarGrid2D::get_point_data_in_region(const Rect2i &p_reg
 
 	for (int32_t y = start_y; y < end_y; y++) {
 		for (int32_t x = start_x; x < end_x; x++) {
-			const Point &p = points[y][x];
+			const Point &p = points[size_t(y) * size_t(region.size.x) + size_t(x)];
 
 			Dictionary dict;
 			dict["id"] = p.id;
