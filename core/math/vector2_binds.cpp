@@ -157,9 +157,7 @@ Vector2 Vector2::slide(const Vector2 &p_normal) const {
 	return out;
 }
 Vector2 Vector2::bounce(const Vector2 &p_normal) const {
-	Vector2 out;
-	godot_vector2_bounce(this, &p_normal, &out);
-	return out;
+	return -reflect(p_normal);
 }
 Vector2 Vector2::reflect(const Vector2 &p_normal) const {
 #ifdef MATH_CHECKS
