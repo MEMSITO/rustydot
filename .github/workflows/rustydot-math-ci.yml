@@ -16,7 +16,7 @@ jobs:
         precision: [single, double]
     runs-on: ${{ matrix.os }}
     env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/rustydot-math
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci
     defaults:
       run:
         shell: bash
@@ -43,7 +43,7 @@ jobs:
   cross-check:
     runs-on: ubuntu-latest
     env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/rustydot-math
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci
     defaults:
       run:
         working-directory: core/math/rust
