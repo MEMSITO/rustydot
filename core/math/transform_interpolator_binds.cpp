@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  transform_interpolator.cpp                                            */
+/*  transform_interpolator_binds.cpp                                      */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,10 +30,29 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "transform_interpolator.h"
-
 #include "core/math/transform_2d.h"
 #include "core/math/transform_3d.h"
+#include "core/math/transform_interpolator.h"
+
+static_assert(sizeof(Basis) == 9 * sizeof(real_t));
+static_assert(sizeof(Quaternion) == 4 * sizeof(real_t));
+static_assert(sizeof(Vector3) == 3 * sizeof(real_t));
+static_assert(offsetof(Basis, rows) == 0);
+static_assert(alignof(Basis) == alignof(real_t));
+static_assert(alignof(Quaternion) == alignof(real_t));
+static_assert(offsetof(Quaternion, x) == 0);
+static_assert(offsetof(Quaternion, w) == 3 * sizeof(real_t));
+extern "C" {
+void godot_transform_interpolator_linear(const Basis *a, const Basis *b, Basis *out, real_t t);
+real_t godot_transform_interpolator_normalize(Vector3 *v);
+void godot_transform_interpolator_orthonormalize(Basis *b, Vector3 *out);
+void godot_transform_interpolator_basis_to_quat(const Basis *b, Quaternion *out);
+void godot_transform_interpolator_quat_slerp(const Quaternion *a, const Quaternion *b, Quaternion *out, real_t t);
+void godot_transform_interpolator_basis_slerp(const Basis *a, const Basis *b, Basis *out, real_t t);
+void godot_transform_interpolator_scaled_slerp(const Basis *a, const Basis *b, Basis *out, real_t t);
+real_t godot_transform_interpolator_checksum(const Vector3 *origin, const Basis *basis);
+void godot_transform_interpolator_origin(const Vector3 *a, const Vector3 *b, Vector3 *out, real_t t);
+}
 
 void TransformInterpolator::interpolate_transform_2d(const Transform2D &p_prev, const Transform2D &p_curr, Transform2D &r_result, real_t p_fraction) {
 	// Special case for physics interpolation, if flipping, don't interpolate basis.
@@ -49,7 +68,7 @@ void TransformInterpolator::interpolate_transform_2d(const Transform2D &p_prev, 
 }
 
 void TransformInterpolator::interpolate_transform_3d(const Transform3D &p_prev, const Transform3D &p_curr, Transform3D &r_result, real_t p_fraction) {
-	r_result.origin = p_prev.origin + ((p_curr.origin - p_prev.origin) * p_fraction);
+	godot_transform_interpolator_origin(&p_prev.origin, &p_curr.origin, &r_result.origin, p_fraction);
 	interpolate_basis(p_prev.basis, p_curr.basis, r_result.basis, p_fraction);
 }
 
@@ -59,7 +78,7 @@ void TransformInterpolator::interpolate_basis(const Basis &p_prev, const Basis &
 }
 
 void TransformInterpolator::interpolate_transform_3d_via_method(const Transform3D &p_prev, const Transform3D &p_curr, Transform3D &r_result, real_t p_fraction, Method p_method) {
-	r_result.origin = p_prev.origin + ((p_curr.origin - p_prev.origin) * p_fraction);
+	godot_transform_interpolator_origin(&p_prev.origin, &p_curr.origin, &r_result.origin, p_fraction);
 	interpolate_basis_via_method(p_prev.basis, p_curr.basis, r_result.basis, p_fraction, p_method);
 }
 
@@ -78,92 +97,33 @@ void TransformInterpolator::interpolate_basis_via_method(const Basis &p_prev, co
 }
 
 Quaternion TransformInterpolator::_basis_to_quat_unchecked(const Basis &p_basis) {
-	Basis m = p_basis;
-	real_t trace = m.rows[0][0] + m.rows[1][1] + m.rows[2][2];
-	real_t temp[4];
-
-	if (trace > 0.0) {
-		real_t s = Math::sqrt(trace + 1.0f);
-		temp[3] = (s * 0.5f);
-		s = 0.5f / s;
-
-		temp[0] = ((m.rows[2][1] - m.rows[1][2]) * s);
-		temp[1] = ((m.rows[0][2] - m.rows[2][0]) * s);
-		temp[2] = ((m.rows[1][0] - m.rows[0][1]) * s);
-	} else {
-		int i = m.rows[0][0] < m.rows[1][1]
-				? (m.rows[1][1] < m.rows[2][2] ? 2 : 1)
-				: (m.rows[0][0] < m.rows[2][2] ? 2 : 0);
-		int j = (i + 1) % 3;
-		int k = (i + 2) % 3;
-
-		real_t s = Math::sqrt(m.rows[i][i] - m.rows[j][j] - m.rows[k][k] + 1.0f);
-		temp[i] = s * 0.5f;
-		s = 0.5f / s;
-
-		temp[3] = (m.rows[k][j] - m.rows[j][k]) * s;
-		temp[j] = (m.rows[j][i] + m.rows[i][j]) * s;
-		temp[k] = (m.rows[k][i] + m.rows[i][k]) * s;
-	}
-
-	return Quaternion(temp[0], temp[1], temp[2], temp[3]);
+	Quaternion out;
+	godot_transform_interpolator_basis_to_quat(&p_basis, &out);
+	return out;
 }
 
 Quaternion TransformInterpolator::_quat_slerp_unchecked(const Quaternion &p_from, const Quaternion &p_to, real_t p_fraction) {
-	Quaternion to1;
-	real_t omega, cosom, sinom, scale0, scale1;
-
-	// Calculate cosine.
-	cosom = p_from.dot(p_to);
-
-	// Adjust signs (if necessary)
-	if (cosom < 0.0f) {
-		cosom = -cosom;
-		to1.x = -p_to.x;
-		to1.y = -p_to.y;
-		to1.z = -p_to.z;
-		to1.w = -p_to.w;
-	} else {
-		to1.x = p_to.x;
-		to1.y = p_to.y;
-		to1.z = p_to.z;
-		to1.w = p_to.w;
-	}
-
-	// Calculate coefficients.
-
-	// This check could possibly be removed as we dealt with this
-	// case in the find_method() function, but is left for safety, it probably
-	// isn't a bottleneck.
-	if ((1.0f - cosom) > (real_t)CMP_EPSILON) {
-		// standard case (slerp)
-		omega = Math::acos(cosom);
-		sinom = Math::sin(omega);
-		scale0 = Math::sin((1.0f - p_fraction) * omega) / sinom;
-		scale1 = Math::sin(p_fraction * omega) / sinom;
-	} else {
-		// "from" and "to" quaternions are very close
-		//  ... so we can do a linear interpolation
-		scale0 = 1.0f - p_fraction;
-		scale1 = p_fraction;
-	}
-	// Calculate final values.
-	return Quaternion(
-			scale0 * p_from.x + scale1 * to1.x,
-			scale0 * p_from.y + scale1 * to1.y,
-			scale0 * p_from.z + scale1 * to1.z,
-			scale0 * p_from.w + scale1 * to1.w);
+	Quaternion out;
+	godot_transform_interpolator_quat_slerp(&p_from, &p_to, &out, p_fraction);
+	return out;
 }
 
 Basis TransformInterpolator::_basis_slerp_unchecked(Basis p_from, Basis p_to, real_t p_fraction) {
+#ifdef MATH_CHECKS
 	Quaternion from = _basis_to_quat_unchecked(p_from);
 	Quaternion to = _basis_to_quat_unchecked(p_to);
 
 	Basis b(_quat_slerp_unchecked(from, to, p_fraction));
 	return b;
+#else
+	Basis out;
+	godot_transform_interpolator_basis_slerp(&p_from, &p_to, &out, p_fraction);
+	return out;
+#endif
 }
 
 void TransformInterpolator::interpolate_basis_scaled_slerp(Basis p_prev, Basis p_curr, Basis &r_result, real_t p_fraction) {
+#ifdef MATH_CHECKS
 	// Normalize both and find lengths.
 	Vector3 lengths_prev = _basis_orthonormalize(p_prev);
 	Vector3 lengths_curr = _basis_orthonormalize(p_curr);
@@ -178,66 +138,25 @@ void TransformInterpolator::interpolate_basis_scaled_slerp(Basis p_prev, Basis p
 	r_result[0] *= lengths_lerped;
 	r_result[1] *= lengths_lerped;
 	r_result[2] *= lengths_lerped;
+#else
+	godot_transform_interpolator_scaled_slerp(&p_prev, &p_curr, &r_result, p_fraction);
+#endif
 }
 
 void TransformInterpolator::interpolate_basis_linear(const Basis &p_prev, const Basis &p_curr, Basis &r_result, real_t p_fraction) {
-	// Interpolate basis.
-	r_result = p_prev.lerp(p_curr, p_fraction);
-
-	// It turns out we need to guard against zero scale basis.
-	// This is kind of silly, as we should probably fix the bugs elsewhere in Godot that can't deal with
-	// zero scale, but until that time...
-	for (int n = 0; n < 3; n++) {
-		Vector3 &axis = r_result[n];
-
-		// Not ok, this could cause errors due to bugs elsewhere,
-		// so we will bodge set this to a small value.
-		const real_t smallest = 0.0001f;
-		const real_t smallest_squared = smallest * smallest;
-		if (axis.length_squared() < smallest_squared) {
-			// Setting a different component to the smallest
-			// helps prevent the situation where all the axes are pointing in the same direction,
-			// which could be a problem for e.g. cross products...
-			axis[n] = smallest;
-		}
-	}
+	godot_transform_interpolator_linear(&p_prev, &p_curr, &r_result, p_fraction);
 }
 
 // Returns length.
 real_t TransformInterpolator::_vec3_normalize(Vector3 &p_vec) {
-	real_t lengthsq = p_vec.length_squared();
-	if (lengthsq == 0.0f) {
-		p_vec.x = p_vec.y = p_vec.z = 0.0f;
-		return 0.0f;
-	}
-	real_t length = Math::sqrt(lengthsq);
-	p_vec.x /= length;
-	p_vec.y /= length;
-	p_vec.z /= length;
-	return length;
+	return godot_transform_interpolator_normalize(&p_vec);
 }
 
 // Returns lengths.
 Vector3 TransformInterpolator::_basis_orthonormalize(Basis &r_basis) {
-	// Gram-Schmidt Process.
-
-	Vector3 x = r_basis.get_column(0);
-	Vector3 y = r_basis.get_column(1);
-	Vector3 z = r_basis.get_column(2);
-
-	Vector3 lengths;
-
-	lengths.x = _vec3_normalize(x);
-	y = (y - x * (x.dot(y)));
-	lengths.y = _vec3_normalize(y);
-	z = (z - x * (x.dot(z)) - y * (y.dot(z)));
-	lengths.z = _vec3_normalize(z);
-
-	r_basis.set_column(0, x);
-	r_basis.set_column(1, y);
-	r_basis.set_column(2, z);
-
-	return lengths;
+	Vector3 out;
+	godot_transform_interpolator_orthonormalize(&r_basis, &out);
+	return out;
 }
 
 TransformInterpolator::Method TransformInterpolator::_test_basis(Basis p_basis, bool r_needed_normalize, Quaternion &r_quat) {
@@ -351,12 +270,7 @@ bool TransformInterpolator::_basis_is_orthogonal(const Basis &p_basis, real_t p_
 }
 
 real_t TransformInterpolator::checksum_transform_3d(const Transform3D &p_transform) {
-	// just a really basic checksum, this can probably be improved
-	real_t sum = _vec3_sum(p_transform.origin);
-	sum -= _vec3_sum(p_transform.basis.rows[0]);
-	sum += _vec3_sum(p_transform.basis.rows[1]);
-	sum -= _vec3_sum(p_transform.basis.rows[2]);
-	return sum;
+	return godot_transform_interpolator_checksum(&p_transform.origin, &p_transform.basis);
 }
 
 TransformInterpolator::Method TransformInterpolator::find_method(const Basis &p_a, const Basis &p_b) {

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  quick_hull.cpp                                                        */
+/*  quick_hull_binds.cpp                                                  */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,10 +30,22 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "quick_hull.h"
-
+#include "core/math/quick_hull.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/hash_set.h"
+
+static_assert(sizeof(int) == sizeof(int32_t));
+static_assert(sizeof(Vector3) == 3 * sizeof(real_t));
+static_assert(sizeof(Plane) == 4 * sizeof(real_t));
+static_assert(alignof(Vector3) == alignof(real_t));
+static_assert(alignof(Plane) == alignof(real_t));
+static_assert(offsetof(Plane, normal) == 0);
+static_assert(offsetof(Plane, d) == 3 * sizeof(real_t));
+extern "C" {
+using RustHullPlane = void (*)(const Vector3 *, const Vector3 *, const Vector3 *, Plane *);
+using RustHullEmit = void (*)(void *, const Plane *, uint32_t, uint32_t, uint32_t);
+bool godot_quick_hull_expand(const Vector3 *points, size_t count, const Vector3 *center, const Plane *planes, const uint32_t *indices, const uint32_t *outside_offsets, const int32_t *outside, size_t outside_count, real_t tolerance, uint32_t debug_stop, void *context, RustHullPlane make_plane, RustHullEmit emit);
+}
 
 uint32_t QuickHull::debug_stop_after = 0xFFFFFFFF;
 
@@ -205,133 +217,31 @@ Error QuickHull::build(const Vector<Vector3> &p_points, Geometry3D::MeshData &r_
 
 	faces.sort(); // sort them, so the ones with points are in the back
 
-	/* BUILD HULL */
-
-	//poop face (while still remain)
-	//find further away point
-	//find lit faces
-	//determine horizon edges
-	//build new faces with horizon edges, them assign points side from all lit faces
-	//remove lit faces
-
-	uint32_t debug_stop = debug_stop_after;
-
-	while (debug_stop > 0 && faces.back()->get().points_over.size()) {
-		debug_stop--;
-		Face &f = faces.back()->get();
-
-		//find vertex most outside
-		int next = -1;
-		real_t next_d = 0;
-
-		for (int i = 0; i < f.points_over.size(); i++) {
-			real_t d = f.plane.distance_to(p_points[f.points_over[i]]);
-
-			if (d > next_d) {
-				next_d = d;
-				next = i;
-			}
+	Plane initial_planes[4];
+	uint32_t initial_indices[12];
+	Vector<int32_t> initial_outside;
+	uint32_t outside_offsets[5] = { 0 };
+	int face_index = 0;
+	for (const Face &face : faces) {
+		initial_planes[face_index] = face.plane;
+		for (int j = 0; j < 3; ++j) {
+			initial_indices[face_index * 3 + j] = face.vertices[j];
 		}
-
-		ERR_FAIL_COND_V(next == -1, ERR_BUG);
-
-		Vector3 v = p_points[f.points_over[next]];
-
-		//find lit faces and lit edges
-		List<List<Face>::Element *> lit_faces; //lit face is a death sentence
-
-		HashMap<Edge, FaceConnect, Edge> lit_edges; //create this on the flight, should not be that bad for performance and simplifies code a lot
-
-		for (List<Face>::Element *E = faces.front(); E; E = E->next()) {
-			if (E->get().plane.distance_to(v) > 0) {
-				lit_faces.push_back(E);
-
-				for (int i = 0; i < 3; i++) {
-					uint32_t a = E->get().vertices[i];
-					uint32_t b = E->get().vertices[(i + 1) % 3];
-					Edge e(a, b);
-
-					HashMap<Edge, FaceConnect, Edge>::Iterator F = lit_edges.find(e);
-					if (!F) {
-						F = lit_edges.insert(e, FaceConnect());
-					}
-					if (e.vertices[0] == a) {
-						//left
-						F->value.left = E;
-					} else {
-						F->value.right = E;
-					}
-				}
-			}
+		for (int point_index : face.points_over) {
+			initial_outside.push_back(point_index);
 		}
-
-		//create new faces from horizon edges
-		List<List<Face>::Element *> new_faces; //new faces
-
-		for (KeyValue<Edge, FaceConnect> &E : lit_edges) {
-			FaceConnect &fc = E.value;
-			if (fc.left && fc.right) {
-				continue; //edge is uninteresting, not on horizon
-			}
-
-			//create new face!
-
-			Face face;
-			face.vertices[0] = f.points_over[next];
-			face.vertices[1] = E.key.vertices[0];
-			face.vertices[2] = E.key.vertices[1];
-
-			Plane p(p_points[face.vertices[0]], p_points[face.vertices[1]], p_points[face.vertices[2]]);
-
-			if (p.is_point_over(center)) {
-				//flip face to clockwise if facing inwards
-				SWAP(face.vertices[0], face.vertices[1]);
-				p = -p;
-			}
-
-			face.plane = p;
-			new_faces.push_back(faces.push_back(face));
-		}
-
-		//distribute points into new faces
-
-		for (List<Face>::Element *&F : lit_faces) {
-			Face &lf = F->get();
-
-			for (int i = 0; i < lf.points_over.size(); i++) {
-				if (lf.points_over[i] == f.points_over[next]) { //do not add current one
-					continue;
-				}
-
-				Vector3 p = p_points[lf.points_over[i]];
-				for (List<Face>::Element *&E : new_faces) {
-					Face &f2 = E->get();
-					if (f2.plane.distance_to(p) > over_tolerance) {
-						f2.points_over.push_back(lf.points_over[i]);
-						break;
-					}
-				}
-			}
-		}
-
-		//erase lit faces
-
-		while (lit_faces.size()) {
-			faces.erase(lit_faces.front()->get());
-			lit_faces.pop_front();
-		}
-
-		//put faces that contain no points on the front
-
-		for (List<Face>::Element *&E : new_faces) {
-			Face &f2 = E->get();
-			if (f2.points_over.is_empty()) {
-				faces.move_to_front(E);
-			}
-		}
-
-		//whew, done with iteration, go next
+		++face_index;
+		outside_offsets[face_index] = initial_outside.size();
 	}
+	faces.clear();
+	const bool built = godot_quick_hull_expand(p_points.ptr(), p_points.size(), &center, initial_planes, initial_indices, outside_offsets, initial_outside.ptr(), initial_outside.size(), over_tolerance, debug_stop_after, &faces, [](const Vector3 *a, const Vector3 *b, const Vector3 *c, Plane *out) { *out = Plane(*a, *b, *c); }, [](void *context, const Plane *plane, uint32_t a, uint32_t b, uint32_t c) {
+				Face face;
+				face.plane = *plane;
+				face.vertices[0] = a;
+				face.vertices[1] = b;
+				face.vertices[2] = c;
+				static_cast<List<Face> *>(context)->push_back(face); });
+	ERR_FAIL_COND_V(!built, ERR_BUG);
 
 	/* CREATE MESHDATA */
 

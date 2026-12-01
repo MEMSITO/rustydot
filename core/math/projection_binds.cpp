@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  projection.cpp                                                        */
+/*  projection_binds.cpp                                                  */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,78 +30,86 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "projection.h"
-
 #include "core/math/aabb.h"
 #include "core/math/math_funcs.h"
 #include "core/math/plane.h"
+#include "core/math/projection.h"
 #include "core/math/rect2.h"
 #include "core/math/transform_3d.h"
 #include "core/string/ustring.h"
 
+static_assert(sizeof(Projection) == 16 * sizeof(real_t));
+static_assert(alignof(Projection) == alignof(real_t));
+static_assert(offsetof(Projection, columns) == 0);
+static_assert(sizeof(Vector4) == 4 * sizeof(real_t));
+static_assert(sizeof(Vector2) == 2 * sizeof(real_t));
+static_assert(alignof(Vector4) == alignof(real_t));
+static_assert(alignof(Vector2) == alignof(real_t));
+static_assert(offsetof(Vector4, x) == 0);
+static_assert(offsetof(Vector4, w) == 3 * sizeof(real_t));
+static_assert(sizeof(Vector3) == 3 * sizeof(real_t));
+static_assert(sizeof(Plane) == 4 * sizeof(real_t));
+static_assert(offsetof(Plane, d) == 3 * sizeof(real_t));
+extern "C" {
+real_t godot_projection_determinant(const Projection *p);
+void godot_projection_set_identity(Projection *p);
+void godot_projection_set_zero(Projection *p);
+void godot_projection_xform(const Projection *p, const Vector4 *v, Vector4 *out);
+void godot_projection_xform_inv(const Projection *p, const Vector4 *v, Vector4 *out);
+void godot_projection_xform4(const Projection *p, const Plane *v, Plane *out);
+int32_t godot_projection_invert(Projection *p);
+void godot_projection_set_orthogonal(Projection *p, real_t l, real_t r, real_t b, real_t t, real_t n, real_t f);
+void godot_projection_set_frustum(Projection *p, real_t l, real_t r, real_t b, real_t t, real_t n, real_t f);
+void godot_projection_set_perspective(Projection *p, real_t radians, real_t aspect, real_t n, real_t f);
+void godot_projection_flip_y(Projection *p);
+bool godot_projection_is_same(const Projection *a, const Projection *b);
+void godot_projection_set_depth_correction(Projection *p, bool flip, bool reverse, bool remap);
+void godot_projection_set_light_bias(Projection *p);
+void godot_projection_set_light_atlas_rect(Projection *p, real_t x, real_t y, real_t w, real_t h);
+void godot_projection_make_scale(Projection *p, real_t x, real_t y, real_t z);
+void godot_projection_scale_translate_to_fit(Projection *p, const Vector3 *pos, const Vector3 *size);
+void godot_projection_add_jitter_offset(Projection *p, real_t x, real_t y);
+void godot_projection_adjust_perspective_znear(Projection *p, real_t n, real_t f);
+real_t godot_projection_get_z_far(const Projection *p);
+real_t godot_projection_get_z_near(const Projection *p);
+real_t godot_projection_get_aspect(const Projection *p);
+real_t godot_projection_get_lod_multiplier(const Projection *p);
+bool godot_projection_is_orthogonal(const Projection *p);
+void godot_projection_get_plane(const Projection *p, int32_t plane, Plane *out);
+void godot_projection_half_extents(const Projection *p, real_t z, Vector2 *out);
+}
+
 real_t Projection::determinant() const {
-	return columns[0][3] * columns[1][2] * columns[2][1] * columns[3][0] - columns[0][2] * columns[1][3] * columns[2][1] * columns[3][0] -
-			columns[0][3] * columns[1][1] * columns[2][2] * columns[3][0] + columns[0][1] * columns[1][3] * columns[2][2] * columns[3][0] +
-			columns[0][2] * columns[1][1] * columns[2][3] * columns[3][0] - columns[0][1] * columns[1][2] * columns[2][3] * columns[3][0] -
-			columns[0][3] * columns[1][2] * columns[2][0] * columns[3][1] + columns[0][2] * columns[1][3] * columns[2][0] * columns[3][1] +
-			columns[0][3] * columns[1][0] * columns[2][2] * columns[3][1] - columns[0][0] * columns[1][3] * columns[2][2] * columns[3][1] -
-			columns[0][2] * columns[1][0] * columns[2][3] * columns[3][1] + columns[0][0] * columns[1][2] * columns[2][3] * columns[3][1] +
-			columns[0][3] * columns[1][1] * columns[2][0] * columns[3][2] - columns[0][1] * columns[1][3] * columns[2][0] * columns[3][2] -
-			columns[0][3] * columns[1][0] * columns[2][1] * columns[3][2] + columns[0][0] * columns[1][3] * columns[2][1] * columns[3][2] +
-			columns[0][1] * columns[1][0] * columns[2][3] * columns[3][2] - columns[0][0] * columns[1][1] * columns[2][3] * columns[3][2] -
-			columns[0][2] * columns[1][1] * columns[2][0] * columns[3][3] + columns[0][1] * columns[1][2] * columns[2][0] * columns[3][3] +
-			columns[0][2] * columns[1][0] * columns[2][1] * columns[3][3] - columns[0][0] * columns[1][2] * columns[2][1] * columns[3][3] -
-			columns[0][1] * columns[1][0] * columns[2][2] * columns[3][3] + columns[0][0] * columns[1][1] * columns[2][2] * columns[3][3];
+	return godot_projection_determinant(this);
 }
 
 void Projection::set_identity() {
-	for (int i = 0; i < 4; i++) {
-		for (int j = 0; j < 4; j++) {
-			columns[i][j] = (i == j) ? 1 : 0;
-		}
-	}
+	godot_projection_set_identity(this);
 }
 
 void Projection::set_zero() {
-	for (int i = 0; i < 4; i++) {
-		for (int j = 0; j < 4; j++) {
-			columns[i][j] = 0;
-		}
-	}
+	godot_projection_set_zero(this);
 }
 
 Plane Projection::xform4(const Plane &p_vec4) const {
-	Plane ret;
-
-	ret.normal.x = columns[0][0] * p_vec4.normal.x + columns[1][0] * p_vec4.normal.y + columns[2][0] * p_vec4.normal.z + columns[3][0] * p_vec4.d;
-	ret.normal.y = columns[0][1] * p_vec4.normal.x + columns[1][1] * p_vec4.normal.y + columns[2][1] * p_vec4.normal.z + columns[3][1] * p_vec4.d;
-	ret.normal.z = columns[0][2] * p_vec4.normal.x + columns[1][2] * p_vec4.normal.y + columns[2][2] * p_vec4.normal.z + columns[3][2] * p_vec4.d;
-	ret.d = columns[0][3] * p_vec4.normal.x + columns[1][3] * p_vec4.normal.y + columns[2][3] * p_vec4.normal.z + columns[3][3] * p_vec4.d;
-	return ret;
+	Plane out;
+	godot_projection_xform4(this, &p_vec4, &out);
+	return out;
 }
 
 Vector4 Projection::xform(const Vector4 &p_vec4) const {
-	return Vector4(
-			columns[0][0] * p_vec4.x + columns[1][0] * p_vec4.y + columns[2][0] * p_vec4.z + columns[3][0] * p_vec4.w,
-			columns[0][1] * p_vec4.x + columns[1][1] * p_vec4.y + columns[2][1] * p_vec4.z + columns[3][1] * p_vec4.w,
-			columns[0][2] * p_vec4.x + columns[1][2] * p_vec4.y + columns[2][2] * p_vec4.z + columns[3][2] * p_vec4.w,
-			columns[0][3] * p_vec4.x + columns[1][3] * p_vec4.y + columns[2][3] * p_vec4.z + columns[3][3] * p_vec4.w);
+	Vector4 out;
+	godot_projection_xform(this, &p_vec4, &out);
+	return out;
 }
 Vector4 Projection::xform_inv(const Vector4 &p_vec4) const {
-	return Vector4(
-			columns[0][0] * p_vec4.x + columns[0][1] * p_vec4.y + columns[0][2] * p_vec4.z + columns[0][3] * p_vec4.w,
-			columns[1][0] * p_vec4.x + columns[1][1] * p_vec4.y + columns[1][2] * p_vec4.z + columns[1][3] * p_vec4.w,
-			columns[2][0] * p_vec4.x + columns[2][1] * p_vec4.y + columns[2][2] * p_vec4.z + columns[2][3] * p_vec4.w,
-			columns[3][0] * p_vec4.x + columns[3][1] * p_vec4.y + columns[3][2] * p_vec4.z + columns[3][3] * p_vec4.w);
+	Vector4 out;
+	godot_projection_xform_inv(this, &p_vec4, &out);
+	return out;
 }
 
 void Projection::adjust_perspective_znear(real_t p_new_znear) {
-	real_t zfar = get_z_far();
-	real_t znear = p_new_znear;
-
-	real_t deltaZ = zfar - znear;
-	columns[2][2] = -(zfar + znear) / deltaZ;
-	columns[3][2] = -2 * znear * zfar / deltaZ;
+	godot_projection_adjust_perspective_znear(this, p_new_znear, get_z_far());
 }
 
 Projection Projection::create_depth_correction(bool p_flip_y) {
@@ -283,72 +291,9 @@ Projection Projection::perspective_znear_adjusted(real_t p_new_znear) const {
 }
 
 Plane Projection::get_projection_plane(Planes p_plane) const {
-	const real_t *matrix = (const real_t *)columns;
-
-	switch (p_plane) {
-		case PLANE_NEAR: {
-			Plane new_plane = Plane(matrix[3] + matrix[2],
-					matrix[7] + matrix[6],
-					matrix[11] + matrix[10],
-					matrix[15] + matrix[14]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-		case PLANE_FAR: {
-			Plane new_plane = Plane(matrix[3] - matrix[2],
-					matrix[7] - matrix[6],
-					matrix[11] - matrix[10],
-					matrix[15] - matrix[14]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-		case PLANE_LEFT: {
-			Plane new_plane = Plane(matrix[3] + matrix[0],
-					matrix[7] + matrix[4],
-					matrix[11] + matrix[8],
-					matrix[15] + matrix[12]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-		case PLANE_TOP: {
-			Plane new_plane = Plane(matrix[3] - matrix[1],
-					matrix[7] - matrix[5],
-					matrix[11] - matrix[9],
-					matrix[15] - matrix[13]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-		case PLANE_RIGHT: {
-			Plane new_plane = Plane(matrix[3] - matrix[0],
-					matrix[7] - matrix[4],
-					matrix[11] - matrix[8],
-					matrix[15] - matrix[12]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-		case PLANE_BOTTOM: {
-			Plane new_plane = Plane(matrix[3] + matrix[1],
-					matrix[7] + matrix[5],
-					matrix[11] + matrix[9],
-					matrix[15] + matrix[13]);
-
-			new_plane.normal = -new_plane.normal;
-			new_plane.normalize();
-			return new_plane;
-		}
-	}
-
-	return Plane();
+	Plane out;
+	godot_projection_get_plane(this, int32_t(p_plane), &out);
+	return out;
 }
 
 Projection Projection::flipped_y() const {
@@ -367,26 +312,7 @@ void Projection::set_perspective(real_t p_fovy_degrees, real_t p_aspect, real_t 
 	if (p_flip_fov) {
 		p_fovy_degrees = get_fovy(p_fovy_degrees, 1.0 / p_aspect);
 	}
-
-	real_t sine, cotangent, deltaZ;
-	real_t radians = Math::deg_to_rad(p_fovy_degrees / 2.0);
-
-	deltaZ = p_z_far - p_z_near;
-	sine = Math::sin(radians);
-
-	if ((deltaZ == 0) || (sine == 0) || (p_aspect == 0)) {
-		return;
-	}
-	cotangent = Math::cos(radians) / sine;
-
-	set_identity();
-
-	columns[0][0] = cotangent / p_aspect;
-	columns[1][1] = cotangent;
-	columns[2][2] = -(p_z_far + p_z_near) / deltaZ;
-	columns[2][3] = -1;
-	columns[3][2] = -2 * p_z_near * p_z_far / deltaZ;
-	columns[3][3] = 0;
+	godot_projection_set_perspective(this, Math::deg_to_rad(p_fovy_degrees / 2.0), p_aspect, p_z_near, p_z_far);
 }
 
 void Projection::set_perspective(real_t p_fovy_degrees, real_t p_aspect, real_t p_z_near, real_t p_z_far, bool p_flip_fov, int p_eye, real_t p_intraocular_dist, real_t p_convergence_dist) {
@@ -456,15 +382,7 @@ void Projection::set_for_hmd(int p_eye, real_t p_aspect, real_t p_intraocular_di
 }
 
 void Projection::set_orthogonal(real_t p_left, real_t p_right, real_t p_bottom, real_t p_top, real_t p_znear, real_t p_zfar) {
-	set_identity();
-
-	columns[0][0] = 2.0 / (p_right - p_left);
-	columns[3][0] = -((p_right + p_left) / (p_right - p_left));
-	columns[1][1] = 2.0 / (p_top - p_bottom);
-	columns[3][1] = -((p_top + p_bottom) / (p_top - p_bottom));
-	columns[2][2] = -2.0 / (p_zfar - p_znear);
-	columns[3][2] = -((p_zfar + p_znear) / (p_zfar - p_znear));
-	columns[3][3] = 1.0;
+	godot_projection_set_orthogonal(this, p_left, p_right, p_bottom, p_top, p_znear, p_zfar);
 }
 
 void Projection::set_orthogonal(real_t p_size, real_t p_aspect, real_t p_znear, real_t p_zfar, bool p_flip_fov) {
@@ -479,32 +397,7 @@ void Projection::set_frustum(real_t p_left, real_t p_right, real_t p_bottom, rea
 	ERR_FAIL_COND(p_right <= p_left);
 	ERR_FAIL_COND(p_top <= p_bottom);
 	ERR_FAIL_COND(p_far <= p_near);
-
-	real_t *te = &columns[0][0];
-	real_t x = 2 * p_near / (p_right - p_left);
-	real_t y = 2 * p_near / (p_top - p_bottom);
-
-	real_t a = (p_right + p_left) / (p_right - p_left);
-	real_t b = (p_top + p_bottom) / (p_top - p_bottom);
-	real_t c = -(p_far + p_near) / (p_far - p_near);
-	real_t d = -2 * p_far * p_near / (p_far - p_near);
-
-	te[0] = x;
-	te[1] = 0;
-	te[2] = 0;
-	te[3] = 0;
-	te[4] = 0;
-	te[5] = y;
-	te[6] = 0;
-	te[7] = 0;
-	te[8] = a;
-	te[9] = b;
-	te[10] = c;
-	te[11] = -1;
-	te[12] = 0;
-	te[13] = 0;
-	te[14] = d;
-	te[15] = 0;
+	godot_projection_set_frustum(this, p_left, p_right, p_bottom, p_top, p_near, p_far);
 }
 
 void Projection::set_frustum(real_t p_size, real_t p_aspect, Vector2 p_offset, real_t p_near, real_t p_far, bool p_flip_fov) {
@@ -519,14 +412,14 @@ real_t Projection::get_z_far() const {
 	// NOTE: This assumes z-facing near and far planes, i.e. that :
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - near and far planes are z-facing (i.e. columns[0][2] and [1][2] == 0)
-	return (columns[3][3] - columns[3][2]) / (columns[2][3] - columns[2][2]);
+	return godot_projection_get_z_far(this);
 }
 
 real_t Projection::get_z_near() const {
 	// NOTE: This assumes z-facing near and far planes, i.e. that :
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - near and far planes are z-facing (i.e. columns[0][2] and [1][2] == 0)
-	return (columns[3][3] + columns[3][2]) / (columns[2][3] + columns[2][2]);
+	return godot_projection_get_z_near(this);
 }
 
 Vector2 Projection::get_viewport_half_extents() const {
@@ -534,8 +427,9 @@ Vector2 Projection::get_viewport_half_extents() const {
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
 	// - there is no offset / skew (i.e. columns[2][0] == columns[2][1] == 0)
-	real_t w = -get_z_near() * columns[2][3] + columns[3][3];
-	return Vector2(w / columns[0][0], w / columns[1][1]);
+	Vector2 out;
+	godot_projection_half_extents(this, get_z_near(), &out);
+	return out;
 }
 
 Vector2 Projection::get_far_plane_half_extents() const {
@@ -543,8 +437,9 @@ Vector2 Projection::get_far_plane_half_extents() const {
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
 	// - there is no offset / skew (i.e. columns[2][0] == columns[2][1] == 0)
-	real_t w = -get_z_far() * columns[2][3] + columns[3][3];
-	return Vector2(w / columns[0][0], w / columns[1][1]);
+	Vector2 out;
+	godot_projection_half_extents(this, get_z_far(), &out);
+	return out;
 }
 
 bool Projection::get_endpoints(const Transform3D &p_transform, Vector3 *p_8points) const {
@@ -582,77 +477,9 @@ Vector<Plane> Projection::get_projection_planes(const Transform3D &p_transform) 
 
 	Vector<Plane> planes;
 	planes.resize(6);
-
-	const real_t *matrix = (const real_t *)columns;
-
-	Plane new_plane;
-
-	///////--- Near Plane ---///////
-	new_plane = Plane(matrix[3] + matrix[2],
-			matrix[7] + matrix[6],
-			matrix[11] + matrix[10],
-			matrix[15] + matrix[14]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[0] = p_transform.xform(new_plane);
-
-	///////--- Far Plane ---///////
-	new_plane = Plane(matrix[3] - matrix[2],
-			matrix[7] - matrix[6],
-			matrix[11] - matrix[10],
-			matrix[15] - matrix[14]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[1] = p_transform.xform(new_plane);
-
-	///////--- Left Plane ---///////
-	new_plane = Plane(matrix[3] + matrix[0],
-			matrix[7] + matrix[4],
-			matrix[11] + matrix[8],
-			matrix[15] + matrix[12]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[2] = p_transform.xform(new_plane);
-
-	///////--- Top Plane ---///////
-	new_plane = Plane(matrix[3] - matrix[1],
-			matrix[7] - matrix[5],
-			matrix[11] - matrix[9],
-			matrix[15] - matrix[13]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[3] = p_transform.xform(new_plane);
-
-	///////--- Right Plane ---///////
-	new_plane = Plane(matrix[3] - matrix[0],
-			matrix[7] - matrix[4],
-			matrix[11] - matrix[8],
-			matrix[15] - matrix[12]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[4] = p_transform.xform(new_plane);
-
-	///////--- Bottom Plane ---///////
-	new_plane = Plane(matrix[3] + matrix[1],
-			matrix[7] + matrix[5],
-			matrix[11] + matrix[9],
-			matrix[15] + matrix[13]);
-
-	new_plane.normal = -new_plane.normal;
-	new_plane.normalize();
-
-	planes.write[5] = p_transform.xform(new_plane);
-
+	for (int i = 0; i < 6; ++i) {
+		planes.write[i] = p_transform.xform(get_projection_plane(Planes(i)));
+	}
 	return planes;
 }
 
@@ -663,303 +490,28 @@ Projection Projection::inverse() const {
 }
 
 void Projection::invert() {
-	// Adapted from Mesa's `src/util/u_math.c` `util_invert_mat4x4`.
-	// MIT licensed. Copyright 2008 VMware, Inc. Authored by Jacques Leroy.
-	Projection temp;
-	real_t *out = (real_t *)temp.columns;
-	real_t *m = (real_t *)columns;
-
-	real_t wtmp[4][8];
-	real_t m0, m1, m2, m3, s;
-	real_t *r0, *r1, *r2, *r3;
-
-#define MAT(m, r, c) (m)[(c) * 4 + (r)]
-
-	r0 = wtmp[0];
-	r1 = wtmp[1];
-	r2 = wtmp[2];
-	r3 = wtmp[3];
-
-	r0[0] = MAT(m, 0, 0);
-	r0[1] = MAT(m, 0, 1);
-	r0[2] = MAT(m, 0, 2);
-	r0[3] = MAT(m, 0, 3);
-	r0[4] = 1.0;
-	r0[5] = 0.0;
-	r0[6] = 0.0;
-	r0[7] = 0.0;
-
-	r1[0] = MAT(m, 1, 0);
-	r1[1] = MAT(m, 1, 1);
-	r1[2] = MAT(m, 1, 2);
-	r1[3] = MAT(m, 1, 3);
-	r1[5] = 1.0;
-	r1[4] = 0.0;
-	r1[6] = 0.0;
-	r1[7] = 0.0;
-
-	r2[0] = MAT(m, 2, 0);
-	r2[1] = MAT(m, 2, 1);
-	r2[2] = MAT(m, 2, 2);
-	r2[3] = MAT(m, 2, 3);
-	r2[6] = 1.0;
-	r2[4] = 0.0;
-	r2[5] = 0.0;
-	r2[7] = 0.0;
-
-	r3[0] = MAT(m, 3, 0);
-	r3[1] = MAT(m, 3, 1);
-	r3[2] = MAT(m, 3, 2);
-	r3[3] = MAT(m, 3, 3);
-
-	r3[7] = 1.0;
-	r3[4] = 0.0;
-	r3[5] = 0.0;
-	r3[6] = 0.0;
-
-	/* choose pivot - or die */
-	if (Math::abs(r3[0]) > Math::abs(r2[0])) {
-		SWAP(r3, r2);
-	}
-	if (Math::abs(r2[0]) > Math::abs(r1[0])) {
-		SWAP(r2, r1);
-	}
-	if (Math::abs(r1[0]) > Math::abs(r0[0])) {
-		SWAP(r1, r0);
-	}
-	ERR_FAIL_COND(0.0 == r0[0]);
-
-	/* eliminate first variable     */
-	m1 = r1[0] / r0[0];
-	m2 = r2[0] / r0[0];
-	m3 = r3[0] / r0[0];
-	s = r0[1];
-	r1[1] -= m1 * s;
-	r2[1] -= m2 * s;
-	r3[1] -= m3 * s;
-	s = r0[2];
-	r1[2] -= m1 * s;
-	r2[2] -= m2 * s;
-	r3[2] -= m3 * s;
-	s = r0[3];
-	r1[3] -= m1 * s;
-	r2[3] -= m2 * s;
-	r3[3] -= m3 * s;
-	s = r0[4];
-	if (s != 0.0) {
-		r1[4] -= m1 * s;
-		r2[4] -= m2 * s;
-		r3[4] -= m3 * s;
-	}
-	s = r0[5];
-	if (s != 0.0) {
-		r1[5] -= m1 * s;
-		r2[5] -= m2 * s;
-		r3[5] -= m3 * s;
-	}
-	s = r0[6];
-	if (s != 0.0) {
-		r1[6] -= m1 * s;
-		r2[6] -= m2 * s;
-		r3[6] -= m3 * s;
-	}
-	s = r0[7];
-	if (s != 0.0) {
-		r1[7] -= m1 * s;
-		r2[7] -= m2 * s;
-		r3[7] -= m3 * s;
-	}
-
-	/* choose pivot - or die */
-	if (Math::abs(r3[1]) > Math::abs(r2[1])) {
-		SWAP(r3, r2);
-	}
-	if (Math::abs(r2[1]) > Math::abs(r1[1])) {
-		SWAP(r2, r1);
-	}
-	ERR_FAIL_COND(0.0 == r1[1]);
-
-	/* eliminate second variable */
-	m2 = r2[1] / r1[1];
-	m3 = r3[1] / r1[1];
-	r2[2] -= m2 * r1[2];
-	r3[2] -= m3 * r1[2];
-	r2[3] -= m2 * r1[3];
-	r3[3] -= m3 * r1[3];
-	s = r1[4];
-	if (0.0 != s) {
-		r2[4] -= m2 * s;
-		r3[4] -= m3 * s;
-	}
-	s = r1[5];
-	if (0.0 != s) {
-		r2[5] -= m2 * s;
-		r3[5] -= m3 * s;
-	}
-	s = r1[6];
-	if (0.0 != s) {
-		r2[6] -= m2 * s;
-		r3[6] -= m3 * s;
-	}
-	s = r1[7];
-	if (0.0 != s) {
-		r2[7] -= m2 * s;
-		r3[7] -= m3 * s;
-	}
-
-	/* choose pivot - or die */
-	if (Math::abs(r3[2]) > Math::abs(r2[2])) {
-		SWAP(r3, r2);
-	}
-	ERR_FAIL_COND(0.0 == r2[2]);
-
-	/* eliminate third variable */
-	m3 = r3[2] / r2[2];
-	r3[3] -= m3 * r2[3];
-	r3[4] -= m3 * r2[4];
-	r3[5] -= m3 * r2[5];
-	r3[6] -= m3 * r2[6];
-	r3[7] -= m3 * r2[7];
-
-	/* last check */
-	ERR_FAIL_COND(0.0 == r3[3]);
-
-	s = 1.0 / r3[3]; /* now back substitute row 3 */
-	r3[4] *= s;
-	r3[5] *= s;
-	r3[6] *= s;
-	r3[7] *= s;
-
-	m2 = r2[3]; /* now back substitute row 2 */
-	s = 1.0 / r2[2];
-	r2[4] = s * (r2[4] - r3[4] * m2);
-	r2[5] = s * (r2[5] - r3[5] * m2);
-	r2[6] = s * (r2[6] - r3[6] * m2);
-	r2[7] = s * (r2[7] - r3[7] * m2);
-	m1 = r1[3];
-	r1[4] -= r3[4] * m1;
-	r1[5] -= r3[5] * m1;
-	r1[6] -= r3[6] * m1;
-	r1[7] -= r3[7] * m1;
-	m0 = r0[3];
-	r0[4] -= r3[4] * m0;
-	r0[5] -= r3[5] * m0;
-	r0[6] -= r3[6] * m0;
-	r0[7] -= r3[7] * m0;
-
-	m1 = r1[2]; /* now back substitute row 1 */
-	s = 1.0 / r1[1];
-	r1[4] = s * (r1[4] - r2[4] * m1);
-	r1[5] = s * (r1[5] - r2[5] * m1),
-	r1[6] = s * (r1[6] - r2[6] * m1);
-	r1[7] = s * (r1[7] - r2[7] * m1);
-	m0 = r0[2];
-	r0[4] -= r2[4] * m0;
-	r0[5] -= r2[5] * m0;
-	r0[6] -= r2[6] * m0;
-	r0[7] -= r2[7] * m0;
-
-	m0 = r0[1]; /* now back substitute row 0 */
-	s = 1.0 / r0[0];
-	r0[4] = s * (r0[4] - r1[4] * m0);
-	r0[5] = s * (r0[5] - r1[5] * m0),
-	r0[6] = s * (r0[6] - r1[6] * m0);
-	r0[7] = s * (r0[7] - r1[7] * m0);
-
-	MAT(out, 0, 0) = r0[4];
-	MAT(out, 0, 1) = r0[5];
-	MAT(out, 0, 2) = r0[6];
-	MAT(out, 0, 3) = r0[7];
-	MAT(out, 1, 0) = r1[4];
-	MAT(out, 1, 1) = r1[5];
-	MAT(out, 1, 2) = r1[6];
-	MAT(out, 1, 3) = r1[7];
-	MAT(out, 2, 0) = r2[4];
-	MAT(out, 2, 1) = r2[5];
-	MAT(out, 2, 2) = r2[6];
-	MAT(out, 2, 3) = r2[7];
-	MAT(out, 3, 0) = r3[4];
-	MAT(out, 3, 1) = r3[5];
-	MAT(out, 3, 2) = r3[6];
-	MAT(out, 3, 3) = r3[7];
-
-#undef MAT
-
-	*this = temp;
+	const int32_t failed_pivot = godot_projection_invert(this);
+	ERR_FAIL_COND_MSG(failed_pivot != 0, "Projection matrix is singular.");
 }
 
 void Projection::flip_y() {
-	for (int i = 0; i < 4; i++) {
-		columns[1][i] = -columns[1][i];
-	}
+	godot_projection_flip_y(this);
 }
 
 bool Projection::is_same(const Projection &p_cam) const {
-	return columns[0].is_same(p_cam.columns[0]) && columns[1].is_same(p_cam.columns[1]) && columns[2].is_same(p_cam.columns[2]) && columns[3].is_same(p_cam.columns[3]);
+	return godot_projection_is_same(this, &p_cam);
 }
 
 void Projection::set_depth_correction(bool p_flip_y, bool p_reverse_z, bool p_remap_z) {
-	// p_remap_z is used to convert from OpenGL-style clip space (-1 - 1) to Vulkan style (0 - 1).
-	real_t *m = &columns[0][0];
-
-	m[0] = 1;
-	m[1] = 0.0;
-	m[2] = 0.0;
-	m[3] = 0.0;
-	m[4] = 0.0;
-	m[5] = p_flip_y ? -1 : 1;
-	m[6] = 0.0;
-	m[7] = 0.0;
-	m[8] = 0.0;
-	m[9] = 0.0;
-	m[10] = p_remap_z ? (p_reverse_z ? -0.5 : 0.5) : (p_reverse_z ? -1.0 : 1.0);
-	m[11] = 0.0;
-	m[12] = 0.0;
-	m[13] = 0.0;
-	m[14] = p_remap_z ? 0.5 : 0.0;
-	m[15] = 1.0;
+	godot_projection_set_depth_correction(this, p_flip_y, p_reverse_z, p_remap_z);
 }
 
 void Projection::set_light_bias() {
-	real_t *m = &columns[0][0];
-
-	m[0] = 0.5;
-	m[1] = 0.0;
-	m[2] = 0.0;
-	m[3] = 0.0;
-	m[4] = 0.0;
-	m[5] = 0.5;
-	m[6] = 0.0;
-	m[7] = 0.0;
-	m[8] = 0.0;
-	m[9] = 0.0;
-	m[10] = 0.5;
-	m[11] = 0.0;
-	m[12] = 0.5;
-	m[13] = 0.5;
-	m[14] = 0.5;
-	m[15] = 1.0;
+	godot_projection_set_light_bias(this);
 }
 
 void Projection::set_light_atlas_rect(const Rect2 &p_rect) {
-	real_t *m = &columns[0][0];
-
-	m[0] = p_rect.size.width;
-	m[1] = 0.0;
-	m[2] = 0.0;
-	m[3] = 0.0;
-	m[4] = 0.0;
-	m[5] = p_rect.size.height;
-	m[6] = 0.0;
-	m[7] = 0.0;
-	m[8] = 0.0;
-	m[9] = 0.0;
-	m[10] = 1.0;
-	m[11] = 0.0;
-	m[12] = p_rect.position.x;
-	m[13] = p_rect.position.y;
-	m[14] = 0.0;
-	m[15] = 1.0;
+	godot_projection_set_light_atlas_rect(this, p_rect.position.x, p_rect.position.y, p_rect.size.width, p_rect.size.height);
 }
 
 Projection::operator String() const {
@@ -973,7 +525,7 @@ real_t Projection::get_aspect() const {
 	// NOTE: This assumes a rectangular projection plane, i.e. that :
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
-	return columns[1][1] / columns[0][0];
+	return godot_projection_get_aspect(this);
 }
 
 int Projection::get_pixels_per_meter(int p_for_pixel_width) const {
@@ -987,7 +539,7 @@ int Projection::get_pixels_per_meter(int p_for_pixel_width) const {
 bool Projection::is_orthogonal() const {
 	// NOTE: This assumes that the matrix is a projection across z-axis
 	// i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0
-	return columns[2][3] == 0.0;
+	return godot_projection_is_orthogonal(this);
 }
 
 real_t Projection::get_fov() const {
@@ -1008,44 +560,19 @@ real_t Projection::get_lod_multiplier() const {
 	// NOTE: This assumes a rectangular projection plane, i.e. that :
 	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
 	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
-	return 2 / columns[0][0];
+	return godot_projection_get_lod_multiplier(this);
 }
 
 void Projection::make_scale(const Vector3 &p_scale) {
-	set_identity();
-	columns[0][0] = p_scale.x;
-	columns[1][1] = p_scale.y;
-	columns[2][2] = p_scale.z;
+	godot_projection_make_scale(this, p_scale.x, p_scale.y, p_scale.z);
 }
 
 void Projection::scale_translate_to_fit(const AABB &p_aabb) {
-	Vector3 min = p_aabb.position;
-	Vector3 max = p_aabb.position + p_aabb.size;
-
-	columns[0][0] = 2 / (max.x - min.x);
-	columns[1][0] = 0;
-	columns[2][0] = 0;
-	columns[3][0] = -(max.x + min.x) / (max.x - min.x);
-
-	columns[0][1] = 0;
-	columns[1][1] = 2 / (max.y - min.y);
-	columns[2][1] = 0;
-	columns[3][1] = -(max.y + min.y) / (max.y - min.y);
-
-	columns[0][2] = 0;
-	columns[1][2] = 0;
-	columns[2][2] = 2 / (max.z - min.z);
-	columns[3][2] = -(max.z + min.z) / (max.z - min.z);
-
-	columns[0][3] = 0;
-	columns[1][3] = 0;
-	columns[2][3] = 0;
-	columns[3][3] = 1;
+	godot_projection_scale_translate_to_fit(this, &p_aabb.position, &p_aabb.size);
 }
 
 void Projection::add_jitter_offset(const Vector2 &p_offset) {
-	columns[3][0] += p_offset.x;
-	columns[3][1] += p_offset.y;
+	godot_projection_add_jitter_offset(this, p_offset.x, p_offset.y);
 }
 
 Projection::operator Transform3D() const {

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  random_number_generator.cpp                                           */
+/*  random_number_generator_binds.cpp                                     */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,12 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "random_number_generator.h"
-
+#include "core/math/random_number_generator.h"
 #include "core/object/class_db.h"
+#include "core/string/ustring.h"
+#include "core/templates/vector.h"
+
+extern "C" int64_t godot_random_number_generator_weighted(RandomPCG *rng, const float *weights, size_t count);
 
 void RandomNumberGenerator::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_seed", "seed"), &RandomNumberGenerator::set_seed);
@@ -54,4 +57,13 @@ void RandomNumberGenerator::_bind_methods() {
 	// Default values are non-deterministic, override for doc generation purposes.
 	ADD_PROPERTY_DEFAULT("seed", 0);
 	ADD_PROPERTY_DEFAULT("state", 0);
+}
+
+int64_t RandomNumberGenerator::rand_weighted(const Vector<float> &p_weights) {
+	ERR_FAIL_COND_V_MSG(p_weights.is_empty(), -1, "Weights array is empty.");
+	const float *weights = p_weights.ptr();
+	for (int64_t i = 0; i < p_weights.size(); ++i) {
+		ERR_FAIL_COND_V_MSG(weights[i] < 0.0, -1, vformat("Weight array contains the negative value %f at index %d.", weights[i], i));
+	}
+	return godot_random_number_generator_weighted(&randbase, weights, p_weights.size());
 }
