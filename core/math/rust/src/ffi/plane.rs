@@ -40,12 +40,18 @@ use super::*;
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
 pub unsafe extern "C" fn godot_plane_from_points(
-    p1: Vector3,
-    p2: Vector3,
-    p3: Vector3,
-    dir: ClockDirection,
-) -> Plane {
-    Plane::from_points(p1, p2, p3, dir)
+    p1: *const Vector3,
+    p2: *const Vector3,
+    p3: *const Vector3,
+    dir: i32,
+    out: *mut Plane,
+) {
+    let dir = if dir == 0 {
+        ClockDirection::Clockwise
+    } else {
+        ClockDirection::CounterClockwise
+    };
+    out.write(Plane::from_points(*p1, *p2, *p3, dir));
 }
 
 /// # Safety
@@ -62,8 +68,8 @@ pub unsafe extern "C" fn godot_plane_normalize(plane: *mut Plane) {
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane) -> Plane {
-    (*plane).normalized()
+pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane, out: *mut Plane) {
+    out.write((*plane).normalized());
 }
 
 /// # Safety
@@ -71,8 +77,8 @@ pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane) -> Plane {
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_plane_get_any_perpendicular_normal(plane: *const Plane) -> Vector3 {
-    (*plane).get_any_perpendicular_normal()
+pub unsafe extern "C" fn godot_plane_get_any_perpendicular_normal(plane: *const Plane, out: *mut Vector3) {
+    out.write((*plane).get_any_perpendicular_normal());
 }
 
 /// # Safety
@@ -96,11 +102,11 @@ pub unsafe extern "C" fn godot_plane_intersect_3(
 #[no_mangle]
 pub unsafe extern "C" fn godot_plane_intersects_ray(
     plane: *const Plane,
-    from: Vector3,
-    dir: Vector3,
+    from: *const Vector3,
+    dir: *const Vector3,
     p_intersection: *mut Vector3,
 ) -> bool {
-    (*plane).intersects_ray(from, dir, p_intersection.as_mut())
+    (*plane).intersects_ray(*from, *dir, p_intersection.as_mut())
 }
 
 /// # Safety
@@ -110,11 +116,11 @@ pub unsafe extern "C" fn godot_plane_intersects_ray(
 #[no_mangle]
 pub unsafe extern "C" fn godot_plane_intersects_segment(
     plane: *const Plane,
-    begin: Vector3,
-    end: Vector3,
+    begin: *const Vector3,
+    end: *const Vector3,
     p_intersection: *mut Vector3,
 ) -> bool {
-    (*plane).intersects_segment(begin, end, p_intersection.as_mut())
+    (*plane).intersects_segment(*begin, *end, p_intersection.as_mut())
 }
 
 /// # Safety

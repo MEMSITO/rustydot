@@ -345,14 +345,15 @@ Error GDExtensionLibraryLoader::parse_gdextension_file(const String &p_path) {
 		return ERR_INVALID_DATA;
 	}
 
+	const uint32_t engine_version[3] = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
 	bool compatible = true;
 	// Check version lexicographically.
-	if (GODOT_VERSION_MAJOR != compatibility_minimum[0]) {
-		compatible = GODOT_VERSION_MAJOR > compatibility_minimum[0];
-	} else if (GODOT_VERSION_MINOR != compatibility_minimum[1]) {
-		compatible = GODOT_VERSION_MINOR > compatibility_minimum[1];
+	if (engine_version[0] != compatibility_minimum[0]) {
+		compatible = engine_version[0] > compatibility_minimum[0];
+	} else if (engine_version[1] != compatibility_minimum[1]) {
+		compatible = engine_version[1] > compatibility_minimum[1];
 	} else {
-		compatible = GODOT_VERSION_PATCH >= compatibility_minimum[2];
+		compatible = engine_version[2] >= compatibility_minimum[2];
 	}
 	if (!compatible) {
 		ERR_PRINT(vformat("GDExtension only compatible with Godot version %d.%d.%d or later: %s, but your Godot version is %d.%d.%d",
@@ -376,17 +377,13 @@ Error GDExtensionLibraryLoader::parse_gdextension_file(const String &p_path) {
 		}
 
 		compatible = true;
-		if (GODOT_VERSION_MAJOR != compatibility_maximum[0]) {
-			compatible = GODOT_VERSION_MAJOR < compatibility_maximum[0];
-		} else if (GODOT_VERSION_MINOR != compatibility_maximum[1]) {
-			compatible = GODOT_VERSION_MINOR < compatibility_maximum[1];
+		if (engine_version[0] != compatibility_maximum[0]) {
+			compatible = engine_version[0] < compatibility_maximum[0];
+		} else if (engine_version[1] != compatibility_maximum[1]) {
+			compatible = engine_version[1] < compatibility_maximum[1];
+		} else {
+			compatible = engine_version[2] <= compatibility_maximum[2];
 		}
-#if GODOT_VERSION_PATCH
-		// #if check to avoid -Wtype-limits warning when 0.
-		else {
-			compatible = GODOT_VERSION_PATCH <= compatibility_maximum[2];
-		}
-#endif
 
 		if (!compatible) {
 			ERR_PRINT(vformat("GDExtension only compatible with Godot version %s or earlier: %s, but your Godot version is %d.%d.%d",

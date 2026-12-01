@@ -38,13 +38,13 @@ class Variant;
 struct Plane;
 
 extern "C" {
-Plane godot_plane_from_points(Vector3 p_point1, Vector3 p_point2, Vector3 p_point3, int p_dir);
+void godot_plane_from_points(const Vector3 *p_point1, const Vector3 *p_point2, const Vector3 *p_point3, int p_dir, Plane *r_result);
 void godot_plane_normalize(Plane *p_plane);
-Plane godot_plane_normalized(const Plane *p_plane);
-Vector3 godot_plane_get_any_perpendicular_normal(const Plane *p_plane);
+void godot_plane_normalized(const Plane *p_plane, Plane *r_result);
+void godot_plane_get_any_perpendicular_normal(const Plane *p_plane, Vector3 *r_result);
 bool godot_plane_intersect_3(const Plane *p_plane, const Plane *p_plane1, const Plane *p_plane2, Vector3 *r_result);
-bool godot_plane_intersects_ray(const Plane *p_plane, Vector3 p_from, Vector3 p_dir, Vector3 *p_intersection);
-bool godot_plane_intersects_segment(const Plane *p_plane, Vector3 p_begin, Vector3 p_end, Vector3 *p_intersection);
+bool godot_plane_intersects_ray(const Plane *p_plane, const Vector3 *p_from, const Vector3 *p_dir, Vector3 *p_intersection);
+bool godot_plane_intersects_segment(const Plane *p_plane, const Vector3 *p_begin, const Vector3 *p_end, Vector3 *p_intersection);
 bool godot_plane_is_equal_approx(const Plane *p_a, const Plane *p_b);
 bool godot_plane_is_same(const Plane *p_a, const Plane *p_b);
 bool godot_plane_is_equal_approx_any_side(const Plane *p_a, const Plane *p_b);
@@ -68,12 +68,20 @@ struct [[nodiscard]] Plane {
 	}
 
 	_FORCE_INLINE_ void normalize() { godot_plane_normalize(this); }
-	_FORCE_INLINE_ Plane normalized() const { return godot_plane_normalized(this); }
+	_FORCE_INLINE_ Plane normalized() const {
+		Plane result;
+		godot_plane_normalized(this, &result);
+		return result;
+	}
 
 	/* Plane-Point operations */
 
 	_FORCE_INLINE_ Vector3 get_center() const { return normal * d; }
-	_FORCE_INLINE_ Vector3 get_any_perpendicular_normal() const { return godot_plane_get_any_perpendicular_normal(this); }
+	_FORCE_INLINE_ Vector3 get_any_perpendicular_normal() const {
+		Vector3 result;
+		godot_plane_get_any_perpendicular_normal(this, &result);
+		return result;
+	}
 
 	_FORCE_INLINE_ bool is_point_over(const Vector3 &p_point) const; ///< Point is over plane
 	_FORCE_INLINE_ real_t distance_to(const Vector3 &p_point) const;
@@ -85,10 +93,10 @@ struct [[nodiscard]] Plane {
 		return godot_plane_intersect_3(this, &p_plane1, &p_plane2, r_result);
 	}
 	_FORCE_INLINE_ bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, Vector3 *p_intersection) const {
-		return godot_plane_intersects_ray(this, p_from, p_dir, p_intersection);
+		return godot_plane_intersects_ray(this, &p_from, &p_dir, p_intersection);
 	}
 	_FORCE_INLINE_ bool intersects_segment(const Vector3 &p_begin, const Vector3 &p_end, Vector3 *p_intersection) const {
-		return godot_plane_intersects_segment(this, p_begin, p_end, p_intersection);
+		return godot_plane_intersects_segment(this, &p_begin, &p_end, p_intersection);
 	}
 
 	// For Variant bindings.
@@ -151,7 +159,7 @@ Plane::Plane(const Vector3 &p_normal, const Vector3 &p_point) :
 }
 
 Plane::Plane(const Vector3 &p_point1, const Vector3 &p_point2, const Vector3 &p_point3, ClockDirection p_dir) {
-	*this = godot_plane_from_points(p_point1, p_point2, p_point3, static_cast<int>(p_dir));
+	godot_plane_from_points(&p_point1, &p_point2, &p_point3, static_cast<int>(p_dir), this);
 }
 
 constexpr bool Plane::operator==(const Plane &p_plane) const {

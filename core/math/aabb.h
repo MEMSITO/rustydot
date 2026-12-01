@@ -48,25 +48,25 @@ bool godot_aabb_intersects(const AABB *p_a, const AABB *p_b);
 bool godot_aabb_intersects_inclusive(const AABB *p_a, const AABB *p_b);
 bool godot_aabb_encloses(const AABB *p_a, const AABB *p_b);
 void godot_aabb_merge_with(AABB *p_aabb, const AABB *p_other);
-AABB godot_aabb_intersection(const AABB *p_a, const AABB *p_b);
-bool godot_aabb_smits_intersect_ray(const AABB *p_aabb, Vector3 p_from, Vector3 p_dir, real_t p_t0, real_t p_t1);
-bool godot_aabb_find_intersects_ray(const AABB *p_aabb, Vector3 p_from, Vector3 p_dir, bool *r_inside, Vector3 *r_intersection_point, Vector3 *r_normal);
-bool godot_aabb_intersects_segment(const AABB *p_aabb, Vector3 p_from, Vector3 p_to, Vector3 *r_intersection_point, Vector3 *r_normal);
+void godot_aabb_intersection(const AABB *p_a, const AABB *p_b, AABB *r_result);
+bool godot_aabb_smits_intersect_ray(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_dir, real_t p_t0, real_t p_t1);
+bool godot_aabb_find_intersects_ray(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_dir, bool *r_inside, Vector3 *r_intersection_point, Vector3 *r_normal);
+bool godot_aabb_intersects_segment(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_to, Vector3 *r_intersection_point, Vector3 *r_normal);
 bool godot_aabb_intersects_plane(const AABB *p_aabb, const Plane *p_plane);
 bool godot_aabb_intersects_convex_shape(const AABB *p_aabb, const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count);
 bool godot_aabb_inside_convex_shape(const AABB *p_aabb, const Plane *p_planes, int p_plane_count);
-bool godot_aabb_has_point(const AABB *p_aabb, Vector3 p_point);
-Vector3 godot_aabb_get_support(const AABB *p_aabb, Vector3 p_dir);
-Vector3 godot_aabb_get_longest_axis(const AABB *p_aabb);
+bool godot_aabb_has_point(const AABB *p_aabb, const Vector3 *p_point);
+void godot_aabb_get_support(const AABB *p_aabb, const Vector3 *p_dir, Vector3 *r_result);
+void godot_aabb_get_longest_axis(const AABB *p_aabb, Vector3 *r_result);
 int godot_aabb_get_longest_axis_index(const AABB *p_aabb);
 real_t godot_aabb_get_longest_axis_size(const AABB *p_aabb);
-Vector3 godot_aabb_get_shortest_axis(const AABB *p_aabb);
+void godot_aabb_get_shortest_axis(const AABB *p_aabb, Vector3 *r_result);
 int godot_aabb_get_shortest_axis_index(const AABB *p_aabb);
 real_t godot_aabb_get_shortest_axis_size(const AABB *p_aabb);
 void godot_aabb_grow_by(AABB *p_aabb, real_t p_amount);
 bool godot_aabb_get_edge(const AABB *p_aabb, int p_edge, Vector3 *r_from, Vector3 *r_to);
 bool godot_aabb_get_endpoint(const AABB *p_aabb, int p_point, Vector3 *r_endpoint);
-void godot_aabb_expand_to(AABB *p_aabb, Vector3 p_vector);
+void godot_aabb_expand_to(AABB *p_aabb, const Vector3 *p_vector);
 void godot_aabb_project_range_in_plane(const AABB *p_aabb, const Plane *p_plane, real_t *r_min, real_t *r_max);
 void godot_aabb_quantize(AABB *p_aabb, real_t p_unit);
 }
@@ -105,20 +105,24 @@ struct [[nodiscard]] AABB {
 		aabb.merge_with(p_with);
 		return aabb;
 	}
-	_FORCE_INLINE_ AABB intersection(const AABB &p_aabb) const { return godot_aabb_intersection(this, &p_aabb); }
+	_FORCE_INLINE_ AABB intersection(const AABB &p_aabb) const {
+		AABB result;
+		godot_aabb_intersection(this, &p_aabb, &result);
+		return result;
+	}
 	_FORCE_INLINE_ bool smits_intersect_ray(const Vector3 &p_from, const Vector3 &p_dir, real_t p_t0, real_t p_t1) const {
-		return godot_aabb_smits_intersect_ray(this, p_from, p_dir, p_t0, p_t1);
+		return godot_aabb_smits_intersect_ray(this, &p_from, &p_dir, p_t0, p_t1);
 	}
 
 	_FORCE_INLINE_ bool intersects_segment(const Vector3 &p_from, const Vector3 &p_to, Vector3 *r_intersection_point = nullptr, Vector3 *r_normal = nullptr) const {
-		return godot_aabb_intersects_segment(this, p_from, p_to, r_intersection_point, r_normal);
+		return godot_aabb_intersects_segment(this, &p_from, &p_to, r_intersection_point, r_normal);
 	}
 	_FORCE_INLINE_ bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir) const {
 		bool inside;
 		return find_intersects_ray(p_from, p_dir, inside);
 	}
 	_FORCE_INLINE_ bool find_intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, bool &r_inside, Vector3 *r_intersection_point = nullptr, Vector3 *r_normal = nullptr) const {
-		return godot_aabb_find_intersects_ray(this, p_from, p_dir, &r_inside, r_intersection_point, r_normal);
+		return godot_aabb_find_intersects_ray(this, &p_from, &p_dir, &r_inside, r_intersection_point, r_normal);
 	}
 
 	_FORCE_INLINE_ bool intersects_convex_shape(const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count) const {
@@ -131,14 +135,26 @@ struct [[nodiscard]] AABB {
 		return godot_aabb_intersects_plane(this, &p_plane);
 	}
 
-	_FORCE_INLINE_ bool has_point(const Vector3 &p_point) const { return godot_aabb_has_point(this, p_point); }
-	_FORCE_INLINE_ Vector3 get_support(const Vector3 &p_direction) const { return godot_aabb_get_support(this, p_direction); }
+	_FORCE_INLINE_ bool has_point(const Vector3 &p_point) const { return godot_aabb_has_point(this, &p_point); }
+	_FORCE_INLINE_ Vector3 get_support(const Vector3 &p_direction) const {
+		Vector3 result;
+		godot_aabb_get_support(this, &p_direction, &result);
+		return result;
+	}
 
-	_FORCE_INLINE_ Vector3 get_longest_axis() const { return godot_aabb_get_longest_axis(this); }
+	_FORCE_INLINE_ Vector3 get_longest_axis() const {
+		Vector3 result;
+		godot_aabb_get_longest_axis(this, &result);
+		return result;
+	}
 	_FORCE_INLINE_ int get_longest_axis_index() const { return godot_aabb_get_longest_axis_index(this); }
 	_FORCE_INLINE_ real_t get_longest_axis_size() const { return godot_aabb_get_longest_axis_size(this); }
 
-	_FORCE_INLINE_ Vector3 get_shortest_axis() const { return godot_aabb_get_shortest_axis(this); }
+	_FORCE_INLINE_ Vector3 get_shortest_axis() const {
+		Vector3 result;
+		godot_aabb_get_shortest_axis(this, &result);
+		return result;
+	}
 	_FORCE_INLINE_ int get_shortest_axis_index() const { return godot_aabb_get_shortest_axis_index(this); }
 	_FORCE_INLINE_ real_t get_shortest_axis_size() const { return godot_aabb_get_shortest_axis_size(this); }
 
@@ -158,7 +174,7 @@ struct [[nodiscard]] AABB {
 		return ep;
 	}
 
-	_FORCE_INLINE_ void expand_to(const Vector3 &p_vector) { godot_aabb_expand_to(this, p_vector); }
+	_FORCE_INLINE_ void expand_to(const Vector3 &p_vector) { godot_aabb_expand_to(this, &p_vector); }
 	_FORCE_INLINE_ AABB expand(const Vector3 &p_vector) const {
 		AABB aabb = *this;
 		aabb.expand_to(p_vector);

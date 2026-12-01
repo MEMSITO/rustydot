@@ -111,8 +111,8 @@ pub unsafe extern "C" fn godot_aabb_merge_with(aabb: *mut Aabb, other: *const Aa
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb) -> Aabb {
-    (*a).intersection(&*b)
+pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb, out: *mut Aabb) {
+    out.write((*a).intersection(&*b));
 }
 
 /// # Safety
@@ -122,12 +122,12 @@ pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb)
 #[no_mangle]
 pub unsafe extern "C" fn godot_aabb_smits_intersect_ray(
     aabb: *const Aabb,
-    from: Vector3,
-    dir: Vector3,
+    from: *const Vector3,
+    dir: *const Vector3,
     t0: Real,
     t1: Real,
 ) -> bool {
-    (*aabb).smits_intersect_ray(from, dir, t0, t1)
+    (*aabb).smits_intersect_ray(*from, *dir, t0, t1)
 }
 
 /// # Safety
@@ -137,15 +137,15 @@ pub unsafe extern "C" fn godot_aabb_smits_intersect_ray(
 #[no_mangle]
 pub unsafe extern "C" fn godot_aabb_find_intersects_ray(
     aabb: *const Aabb,
-    from: Vector3,
-    dir: Vector3,
+    from: *const Vector3,
+    dir: *const Vector3,
     r_inside: *mut bool,
     r_intersection_point: *mut Vector3,
     r_normal: *mut Vector3,
 ) -> bool {
     (*aabb).find_intersects_ray(
-        from,
-        dir,
+        *from,
+        *dir,
         &mut *r_inside,
         r_intersection_point.as_mut(),
         r_normal.as_mut(),
@@ -159,14 +159,14 @@ pub unsafe extern "C" fn godot_aabb_find_intersects_ray(
 #[no_mangle]
 pub unsafe extern "C" fn godot_aabb_intersects_segment(
     aabb: *const Aabb,
-    from: Vector3,
-    to: Vector3,
+    from: *const Vector3,
+    to: *const Vector3,
     r_intersection_point: *mut Vector3,
     r_normal: *mut Vector3,
 ) -> bool {
     (*aabb).intersects_segment(
-        from,
-        to,
+        *from,
+        *to,
         r_intersection_point.as_mut(),
         r_normal.as_mut(),
     )
@@ -229,8 +229,8 @@ pub unsafe extern "C" fn godot_aabb_inside_convex_shape(
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: Vector3) -> bool {
-    (*aabb).has_point(point)
+pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: *const Vector3) -> bool {
+    (*aabb).has_point(*point)
 }
 
 /// # Safety
@@ -238,8 +238,8 @@ pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: Vector3)
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: Vector3) -> Vector3 {
-    (*aabb).get_support(dir)
+pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: *const Vector3, out: *mut Vector3) {
+    out.write((*aabb).get_support(*dir));
 }
 
 /// # Safety
@@ -247,8 +247,8 @@ pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: Vector3)
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_get_longest_axis(aabb: *const Aabb) -> Vector3 {
-    (*aabb).get_longest_axis()
+pub unsafe extern "C" fn godot_aabb_get_longest_axis(aabb: *const Aabb, out: *mut Vector3) {
+    out.write((*aabb).get_longest_axis());
 }
 
 /// # Safety
@@ -274,8 +274,8 @@ pub unsafe extern "C" fn godot_aabb_get_longest_axis_size(aabb: *const Aabb) -> 
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_get_shortest_axis(aabb: *const Aabb) -> Vector3 {
-    (*aabb).get_shortest_axis()
+pub unsafe extern "C" fn godot_aabb_get_shortest_axis(aabb: *const Aabb, out: *mut Vector3) {
+    out.write((*aabb).get_shortest_axis());
 }
 
 /// # Safety
@@ -354,7 +354,8 @@ pub unsafe extern "C" fn godot_aabb_get_endpoint(
 /// except where null is explicitly accepted. Callbacks and handles must remain valid
 /// for the call. Writable buffers must satisfy Rust aliasing requirements.
 #[no_mangle]
-pub unsafe extern "C" fn godot_aabb_expand_to(aabb: *mut Aabb, vector: Vector3) {
+pub unsafe extern "C" fn godot_aabb_expand_to(aabb: *mut Aabb, vector: *const Vector3) {
+    let vector = *vector;
     (*aabb).expand_to(vector);
 }
 
