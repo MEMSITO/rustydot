@@ -52,3 +52,7 @@ pub mod basis;
 pub mod a_star;
 pub mod a_star_grid_2d;
 pub mod transform_3d;
+pub mod color;
+pub mod convex_hull;
+pub mod dynamic_bvh;
+pub mod expression;

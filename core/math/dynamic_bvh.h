@@ -58,6 +58,15 @@ subject to the following restrictions:
 ///DynamicBVH implementation by Nathanael Presson
 // The DynamicBVH class implements a fast dynamic bounding volume tree based on axis aligned bounding boxes (aabb tree).
 
+extern "C" {
+bool godot_bvh_contains(const Vector3 *amin, const Vector3 *amax, const Vector3 *bmin, const Vector3 *bmax);
+bool godot_bvh_intersects(const Vector3 *amin, const Vector3 *amax, const Vector3 *bmin, const Vector3 *bmax);
+void godot_bvh_merge(const Vector3 *amin, const Vector3 *amax, const Vector3 *bmin, const Vector3 *bmax, Vector3 *lo, Vector3 *hi);
+real_t godot_bvh_size(const Vector3 *amin, const Vector3 *amax);
+real_t godot_bvh_proximity(const Vector3 *amin, const Vector3 *amax, const Vector3 *bmin, const Vector3 *bmax);
+int32_t godot_bvh_select(const Vector3 *amin, const Vector3 *amax, const Vector3 *bmin, const Vector3 *bmax, const Vector3 *cmin, const Vector3 *cmax, uint32_t *tie);
+}
+
 class DynamicBVH {
 	struct Node;
 
@@ -77,35 +86,17 @@ private:
 		_FORCE_INLINE_ Vector3 get_length() const { return (max - min); }
 
 		_FORCE_INLINE_ bool contains(const Volume &p_a) const {
-			return ((min.x <= p_a.min.x) &&
-					(min.y <= p_a.min.y) &&
-					(min.z <= p_a.min.z) &&
-					(max.x >= p_a.max.x) &&
-					(max.y >= p_a.max.y) &&
-					(max.z >= p_a.max.z));
+			return godot_bvh_contains(&min, &max, &p_a.min, &p_a.max);
 		}
 
 		_FORCE_INLINE_ Volume merge(const Volume &p_b) const {
 			Volume r;
-			for (int i = 0; i < 3; ++i) {
-				if (min[i] < p_b.min[i]) {
-					r.min[i] = min[i];
-				} else {
-					r.min[i] = p_b.min[i];
-				}
-				if (max[i] > p_b.max[i]) {
-					r.max[i] = max[i];
-				} else {
-					r.max[i] = p_b.max[i];
-				}
-			}
+			godot_bvh_merge(&min, &max, &p_b.min, &p_b.max, &r.min, &r.max);
 			return r;
 		}
 
 		_FORCE_INLINE_ real_t get_size() const {
-			const Vector3 edges = get_length();
-			return (edges.x * edges.y * edges.z +
-					edges.x + edges.y + edges.z);
+			return godot_bvh_size(&min, &max);
 		}
 
 		_FORCE_INLINE_ bool is_not_equal_to(const Volume &p_b) const {
@@ -118,28 +109,16 @@ private:
 		}
 
 		_FORCE_INLINE_ real_t get_proximity_to(const Volume &p_b) const {
-			const Vector3 d = (min + max) - (p_b.min + p_b.max);
-			return (Math::abs(d.x) + Math::abs(d.y) + Math::abs(d.z));
+			return godot_bvh_proximity(&min, &max, &p_b.min, &p_b.max);
 		}
 
 		_FORCE_INLINE_ int select_by_proximity(const Volume &p_a, const Volume &p_b, uint32_t &p_tiebreaker) const {
-			real_t prox_a = get_proximity_to(p_a);
-			real_t prox_b = get_proximity_to(p_b);
-			if (prox_a == prox_b) {
-				p_tiebreaker *= 1664525U;
-				return (p_tiebreaker % 48271U) & 1;
-			}
-			return prox_a < prox_b ? 0 : 1;
+			return godot_bvh_select(&min, &max, &p_a.min, &p_a.max, &p_b.min, &p_b.max, &p_tiebreaker);
 		}
 
 		//
 		_FORCE_INLINE_ bool intersects(const Volume &p_b) const {
-			return ((min.x <= p_b.max.x) &&
-					(max.x >= p_b.min.x) &&
-					(min.y <= p_b.max.y) &&
-					(max.y >= p_b.min.y) &&
-					(min.z <= p_b.max.z) &&
-					(max.z >= p_b.min.z));
+			return godot_bvh_intersects(&min, &max, &p_b.min, &p_b.max);
 		}
 
 		_FORCE_INLINE_ bool intersects_convex(const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count) const {

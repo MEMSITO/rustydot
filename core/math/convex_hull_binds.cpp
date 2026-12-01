@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  convex_hull.cpp                                                       */
+/*  convex_hull_binds.cpp                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -58,15 +58,22 @@ subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 */
 
-#include "convex_hull.h"
-
 #include "core/error/error_macros.h"
 #include "core/math/aabb.h"
+#include "core/math/convex_hull.h"
 #include "core/math/math_defs.h"
 #include "core/templates/a_hash_map.h"
 #include "core/templates/paged_allocator.h"
 
 #include <cfloat> // FLT_MAX
+
+extern "C" {
+int32_t godot_hull_compare_products(uint64_t nl, uint64_t nh, uint64_t dl, uint64_t dh, uint64_t ml, uint64_t mh, uint64_t el, uint64_t eh);
+void godot_hull_mul_signed(int64_t a, int64_t b, uint64_t *lo, uint64_t *hi);
+void godot_hull_mul_unsigned(uint64_t a, uint64_t b, uint64_t *lo, uint64_t *hi);
+void godot_hull_mul_wide(uint64_t a, uint64_t b, int64_t m, uint64_t *lo, uint64_t *hi);
+int32_t godot_hull_compare_rational64(int32_t s, uint64_t n, uint64_t d, int32_t t, uint64_t m, uint64_t e);
+}
 
 //#define DEBUG_CONVEX_HULL
 //#define SHOW_ITERATIONS
@@ -680,93 +687,25 @@ public:
 };
 
 ConvexHullInternal::Int128 ConvexHullInternal::Int128::operator*(int64_t p_other) const {
-	bool negative = (int64_t)high < 0;
-	Int128 a = negative ? -*this : *this;
-	if (p_other < 0) {
-		negative = !negative;
-		p_other = -p_other;
-	}
-	Int128 result = mul(a.low, (uint64_t)p_other);
-	result.high += a.high * (uint64_t)p_other;
-	return negative ? -result : result;
+	Int128 result;
+	godot_hull_mul_wide(low, high, p_other, &result.low, &result.high);
+	return result;
 }
 
 ConvexHullInternal::Int128 ConvexHullInternal::Int128::mul(int64_t p_left, int64_t p_right) {
 	Int128 result;
-
-#ifdef USE_X86_64_ASM
-	__asm__("imulq %[b]"
-			: "=a"(result.low), "=d"(result.high)
-			: "0"(p_left), [p_right] "r"(p_right)
-			: "cc");
+	godot_hull_mul_signed(p_left, p_right, &result.low, &result.high);
 	return result;
-
-#else
-	bool negative = p_left < 0;
-	if (negative) {
-		p_left = -p_left;
-	}
-	if (p_right < 0) {
-		negative = !negative;
-		p_right = -p_right;
-	}
-	DMul<uint64_t, uint32_t>::mul((uint64_t)p_left, (uint64_t)p_right, result.low, result.high);
-	return negative ? -result : result;
-#endif
 }
 
 ConvexHullInternal::Int128 ConvexHullInternal::Int128::mul(uint64_t p_left, uint64_t p_right) {
 	Int128 result;
-
-#ifdef USE_X86_64_ASM
-	__asm__("mulq %[b]"
-			: "=a"(result.low), "=d"(result.high)
-			: "0"(p_left), [p_right] "r"(p_right)
-			: "cc");
-
-#else
-	DMul<uint64_t, uint32_t>::mul(p_left, p_right, result.low, result.high);
-#endif
-
+	godot_hull_mul_unsigned(p_left, p_right, &result.low, &result.high);
 	return result;
 }
 
 int32_t ConvexHullInternal::Rational64::compare(const Rational64 &p_other) const {
-	if (sign != p_other.sign) {
-		return sign - p_other.sign;
-	} else if (sign == 0) {
-		return 0;
-	}
-
-#ifdef USE_X86_64_ASM
-
-	int32_t result;
-	int64_t tmp;
-	int64_t dummy;
-	__asm__("mulq %[bn]\n\t"
-			"movq %%rax, %[tmp]\n\t"
-			"movq %%rdx, %%rbx\n\t"
-			"movq %[tn], %%rax\n\t"
-			"mulq %[bd]\n\t"
-			"subq %[tmp], %%rax\n\t"
-			"sbbq %%rbx, %%rdx\n\t" // rdx:rax contains 128-bit-difference "numerator*b.denominator - b.numerator*denominator"
-			"setnsb %%bh\n\t" // bh=1 if difference is non-negative, bh=0 otherwise
-			"orq %%rdx, %%rax\n\t"
-			"setnzb %%bl\n\t" // bl=1 if difference if non-zero, bl=0 if it is zero
-			"decb %%bh\n\t" // now bx=0x0000 if difference is zero, 0xff01 if it is negative, 0x0001 if it is positive (i.e., same sign as difference)
-			"shll $16, %%ebx\n\t" // ebx has same sign as difference
-			: "=&b"(result), [tmp] "=&r"(tmp), "=a"(dummy)
-			: "a"(denominator), [bn] "g"(p_other.numerator), [tn] "g"(numerator), [bd] "g"(p_other.denominator)
-			: "%rdx", "cc");
-	// if sign is +1, only bit 0 of result is inverted, which does not change the sign of result (and cannot result in zero)
-	// if sign is -1, all bits of result are inverted, which changes the sign of result (and again cannot result in zero)
-	return result ? result ^ sign : 0;
-
-#else
-
-	return sign * Int128::mul(numerator, p_other.denominator).ucmp(Int128::mul(denominator, p_other.numerator));
-
-#endif
+	return godot_hull_compare_rational64(sign, numerator, denominator, p_other.sign, p_other.numerator, p_other.denominator);
 }
 
 int32_t ConvexHullInternal::Rational128::compare(const Rational128 &p_other) const {
@@ -779,15 +718,7 @@ int32_t ConvexHullInternal::Rational128::compare(const Rational128 &p_other) con
 		return -p_other.compare(sign * (int64_t)numerator.low);
 	}
 
-	Int128 nbd_low, nbd_high, dbn_low, dbn_high;
-	DMul<Int128, uint64_t>::mul(numerator, p_other.denominator, nbd_low, nbd_high);
-	DMul<Int128, uint64_t>::mul(denominator, p_other.numerator, dbn_low, dbn_high);
-
-	int32_t cmp = nbd_high.ucmp(dbn_high);
-	if (cmp) {
-		return cmp * sign;
-	}
-	return nbd_low.ucmp(dbn_low) * sign;
+	return sign * godot_hull_compare_products(numerator.low, numerator.high, denominator.low, denominator.high, p_other.numerator.low, p_other.numerator.high, p_other.denominator.low, p_other.denominator.high);
 }
 
 int32_t ConvexHullInternal::Rational128::compare(int64_t p_int64) const {

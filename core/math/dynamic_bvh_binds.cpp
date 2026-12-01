@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  dynamic_bvh.cpp                                                       */
+/*  dynamic_bvh_binds.cpp                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "dynamic_bvh.h"
+#include "core/math/dynamic_bvh.h"
 
 void DynamicBVH::_delete_node(Node *p_node) {
 	node_allocator.free(p_node);

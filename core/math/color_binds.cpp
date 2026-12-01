@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  color.cpp                                                             */
+/*  color_binds.cpp                                                       */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,8 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "color.h"
-
+#include "core/math/color.h"
 #include "core/math/color_names.inc"
 #include "core/math/math_funcs.h"
 #include "core/string/ustring.h"
@@ -39,81 +38,55 @@
 
 #include <thirdparty/misc/ok_color.h>
 
-uint32_t Color::to_argb32() const {
-	uint32_t c = (uint8_t)Math::round(a * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(r * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(g * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(b * 255.0f);
+extern "C" {
+uint32_t godot_color_to_rgba32(const Color *c);
+uint32_t godot_color_to_argb32(const Color *c);
+uint32_t godot_color_to_abgr32(const Color *c);
+uint64_t godot_color_to_rgba64(const Color *c);
+uint64_t godot_color_to_argb64(const Color *c);
+uint64_t godot_color_to_abgr64(const Color *c);
+float godot_color_get_h(const Color *c);
+float godot_color_get_s(const Color *c);
+float godot_color_get_v(const Color *c);
+void godot_color_set_hsv(float h, float s, float v, float a, Color *out);
+bool godot_color_is_equal_approx(const Color *c, const Color *other);
+bool godot_color_is_same(const Color *c, const Color *other);
+void godot_color_clamp(const Color *c, const Color *lo, const Color *hi, Color *out);
+void godot_color_invert(Color *out);
+void godot_color_hex(uint32_t v, Color *out);
+void godot_color_hex64(uint64_t v, Color *out);
+void godot_color_from_rgbe9995(uint32_t v, Color *out);
+void godot_color_from_rgba8(int64_t r, int64_t g, int64_t b, int64_t a, Color *out);
+int32_t godot_color_hex_digit(uint32_t v);
+uint32_t godot_color_html_byte(float v);
+}
 
-	return c;
+uint32_t Color::to_argb32() const {
+	return godot_color_to_argb32(this);
 }
 
 uint32_t Color::to_abgr32() const {
-	uint32_t c = (uint8_t)Math::round(a * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(b * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(g * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(r * 255.0f);
-
-	return c;
+	return godot_color_to_abgr32(this);
 }
 
 uint32_t Color::to_rgba32() const {
-	uint32_t c = (uint8_t)Math::round(r * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(g * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(b * 255.0f);
-	c <<= 8;
-	c |= (uint8_t)Math::round(a * 255.0f);
-
-	return c;
+	return godot_color_to_rgba32(this);
 }
 
 uint64_t Color::to_abgr64() const {
-	uint64_t c = (uint16_t)Math::round(a * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(b * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(g * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(r * 65535.0f);
-
-	return c;
+	return godot_color_to_abgr64(this);
 }
 
 uint64_t Color::to_argb64() const {
-	uint64_t c = (uint16_t)Math::round(a * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(r * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(g * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(b * 65535.0f);
-
-	return c;
+	return godot_color_to_argb64(this);
 }
 
 uint64_t Color::to_rgba64() const {
-	uint64_t c = (uint16_t)Math::round(r * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(g * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(b * 65535.0f);
-	c <<= 16;
-	c |= (uint16_t)Math::round(a * 65535.0f);
-
-	return c;
+	return godot_color_to_rgba64(this);
 }
 
 void _append_hex(float p_val, char32_t *r_string) {
-	int v = Math::round(p_val * 255.0f);
-	v = CLAMP(v, 0, 255);
+	int v = godot_color_html_byte(p_val);
 
 	r_string[0] = hex_char_table_lower[(v >> 4) & 0xF];
 	r_string[1] = hex_char_table_lower[v & 0xF];
@@ -136,103 +109,19 @@ String Color::to_html(bool p_alpha) const {
 }
 
 float Color::get_h() const {
-	float min = MIN(r, g);
-	min = MIN(min, b);
-	float max = MAX(r, g);
-	max = MAX(max, b);
-
-	float delta = max - min;
-
-	if (delta == 0.0f) {
-		return 0.0f;
-	}
-
-	float h;
-	if (r == max) {
-		h = (g - b) / delta; // between yellow & magenta
-	} else if (g == max) {
-		h = 2 + (b - r) / delta; // between cyan & yellow
-	} else {
-		h = 4 + (r - g) / delta; // between magenta & cyan
-	}
-
-	h /= 6.0f;
-	if (h < 0.0f) {
-		h += 1.0f;
-	}
-
-	return h;
+	return godot_color_get_h(this);
 }
 
 float Color::get_s() const {
-	float min = MIN(r, g);
-	min = MIN(min, b);
-	float max = MAX(r, g);
-	max = MAX(max, b);
-
-	float delta = max - min;
-
-	return (max != 0.0f) ? (delta / max) : 0.0f;
+	return godot_color_get_s(this);
 }
 
 float Color::get_v() const {
-	float max = MAX(r, g);
-	max = MAX(max, b);
-	return max;
+	return godot_color_get_v(this);
 }
 
 void Color::set_hsv(float p_h, float p_s, float p_v, float p_alpha) {
-	int i;
-	float f, p, q, t;
-	a = p_alpha;
-
-	if (p_s == 0.0f) {
-		// Achromatic (gray)
-		r = g = b = p_v;
-		return;
-	}
-
-	p_h *= 6.0f;
-	p_h = Math::fmod(p_h, 6);
-	i = Math::floor(p_h);
-
-	f = p_h - i;
-	p = p_v * (1.0f - p_s);
-	q = p_v * (1.0f - p_s * f);
-	t = p_v * (1.0f - p_s * (1.0f - f));
-
-	switch (i) {
-		case 0: // Red is the dominant color
-			r = p_v;
-			g = t;
-			b = p;
-			break;
-		case 1: // Green is the dominant color
-			r = q;
-			g = p_v;
-			b = p;
-			break;
-		case 2:
-			r = p;
-			g = p_v;
-			b = t;
-			break;
-		case 3: // Blue is the dominant color
-			r = p;
-			g = q;
-			b = p_v;
-			break;
-		case 4:
-			r = t;
-			g = p;
-			b = p_v;
-			break;
-		default: // (5) Red is the dominant color
-			r = p_v;
-			g = p;
-			b = q;
-			break;
-	}
+	godot_color_set_hsv(p_h, p_s, p_v, p_alpha, this);
 }
 
 void Color::set_ok_hsl(float p_h, float p_s, float p_l, float p_alpha) {
@@ -262,62 +151,37 @@ void Color::set_ok_hsv(float p_h, float p_s, float p_v, float p_alpha) {
 }
 
 bool Color::is_equal_approx(const Color &p_color) const {
-	return Math::is_equal_approx(r, p_color.r) && Math::is_equal_approx(g, p_color.g) && Math::is_equal_approx(b, p_color.b) && Math::is_equal_approx(a, p_color.a);
+	return godot_color_is_equal_approx(this, &p_color);
 }
 
 bool Color::is_same(const Color &p_color) const {
-	return Math::is_same(r, p_color.r) && Math::is_same(g, p_color.g) && Math::is_same(b, p_color.b) && Math::is_same(a, p_color.a);
+	return godot_color_is_same(this, &p_color);
 }
 
 Color Color::clamp(const Color &p_min, const Color &p_max) const {
-	return Color(
-			CLAMP(r, p_min.r, p_max.r),
-			CLAMP(g, p_min.g, p_max.g),
-			CLAMP(b, p_min.b, p_max.b),
-			CLAMP(a, p_min.a, p_max.a));
+	Color out;
+	godot_color_clamp(this, &p_min, &p_max, &out);
+	return out;
 }
 
 void Color::invert() {
-	r = 1.0f - r;
-	g = 1.0f - g;
-	b = 1.0f - b;
+	godot_color_invert(this);
 }
 
 Color Color::hex(uint32_t p_hex) {
-	float a = (p_hex & 0xFF) / 255.0f;
-	p_hex >>= 8;
-	float b = (p_hex & 0xFF) / 255.0f;
-	p_hex >>= 8;
-	float g = (p_hex & 0xFF) / 255.0f;
-	p_hex >>= 8;
-	float r = (p_hex & 0xFF) / 255.0f;
-
-	return Color(r, g, b, a);
+	Color out;
+	godot_color_hex(p_hex, &out);
+	return out;
 }
 
 Color Color::hex64(uint64_t p_hex) {
-	float a = (p_hex & 0xFFFF) / 65535.0f;
-	p_hex >>= 16;
-	float b = (p_hex & 0xFFFF) / 65535.0f;
-	p_hex >>= 16;
-	float g = (p_hex & 0xFFFF) / 65535.0f;
-	p_hex >>= 16;
-	float r = (p_hex & 0xFFFF) / 65535.0f;
-
-	return Color(r, g, b, a);
+	Color out;
+	godot_color_hex64(p_hex, &out);
+	return out;
 }
 
 static int _parse_col4(const String &p_str, int p_ofs) {
-	char character = p_str[p_ofs];
-
-	if (character >= '0' && character <= '9') {
-		return character - '0';
-	} else if (character >= 'a' && character <= 'f') {
-		return character + (10 - 'a');
-	} else if (character >= 'A' && character <= 'F') {
-		return character + (10 - 'A');
-	}
-	return -1;
+	return godot_color_hex_digit(uint32_t(p_str[p_ofs]));
 }
 
 static int _parse_col8(const String &p_str, int p_ofs) {
@@ -464,21 +328,15 @@ Color Color::from_hsv(float p_h, float p_s, float p_v, float p_alpha) {
 }
 
 Color Color::from_rgbe9995(uint32_t p_rgbe) {
-	float r = p_rgbe & 0x1ff;
-	float g = (p_rgbe >> 9) & 0x1ff;
-	float b = (p_rgbe >> 18) & 0x1ff;
-	float e = (p_rgbe >> 27);
-	float m = Math::pow(2.0f, e - 15.0f - 9.0f);
-
-	float rd = r * m;
-	float gd = g * m;
-	float bd = b * m;
-
-	return Color(rd, gd, bd, 1.0f);
+	Color out;
+	godot_color_from_rgbe9995(p_rgbe, &out);
+	return out;
 }
 
 Color Color::from_rgba8(int64_t p_r8, int64_t p_g8, int64_t p_b8, int64_t p_a8) {
-	return Color(p_r8 / 255.0f, p_g8 / 255.0f, p_b8 / 255.0f, p_a8 / 255.0f);
+	Color out;
+	godot_color_from_rgba8(p_r8, p_g8, p_b8, p_a8, &out);
+	return out;
 }
 
 Color::operator String() const {

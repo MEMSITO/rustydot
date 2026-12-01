@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  expression.cpp                                                        */
+/*  expression_binds.cpp                                                  */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,13 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "expression.h"
-
+#include "core/math/expression.h"
 #include "core/object/class_db.h"
+
+extern "C" {
+int32_t godot_expression_precedence(int32_t op, bool *unary);
+int32_t godot_expression_operator_token(uint32_t ch, uint32_t next, int32_t *width);
+}
 
 Error Expression::_get_token(Token &r_token) {
 	while (true) {
@@ -106,90 +110,23 @@ Error Expression::_get_token(Token &r_token) {
 				}
 				return OK;
 			}
-			case '!': {
-				if (expression[str_ofs] == '=') {
-					r_token.type = TK_OP_NOT_EQUAL;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_NOT;
-				}
-				return OK;
-			}
-			case '>': {
-				if (expression[str_ofs] == '=') {
-					r_token.type = TK_OP_GREATER_EQUAL;
-					str_ofs++;
-				} else if (expression[str_ofs] == '>') {
-					r_token.type = TK_OP_SHIFT_RIGHT;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_GREATER;
-				}
-				return OK;
-			}
-			case '<': {
-				if (expression[str_ofs] == '=') {
-					r_token.type = TK_OP_LESS_EQUAL;
-					str_ofs++;
-				} else if (expression[str_ofs] == '<') {
-					r_token.type = TK_OP_SHIFT_LEFT;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_LESS;
-				}
-				return OK;
-			}
-			case '+': {
-				r_token.type = TK_OP_ADD;
-				return OK;
-			}
-			case '-': {
-				r_token.type = TK_OP_SUB;
-				return OK;
-			}
-			case '/': {
-				r_token.type = TK_OP_DIV;
-				return OK;
-			}
-			case '*': {
-				if (expression[str_ofs] == '*') {
-					r_token.type = TK_OP_POW;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_MUL;
-				}
-				return OK;
-			}
-			case '%': {
-				r_token.type = TK_OP_MOD;
-				return OK;
-			}
-			case '&': {
-				if (expression[str_ofs] == '&') {
-					r_token.type = TK_OP_AND;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_BIT_AND;
-				}
-				return OK;
-			}
-			case '|': {
-				if (expression[str_ofs] == '|') {
-					r_token.type = TK_OP_OR;
-					str_ofs++;
-				} else {
-					r_token.type = TK_OP_BIT_OR;
-				}
-				return OK;
-			}
-			case '^': {
-				r_token.type = TK_OP_BIT_XOR;
-
-				return OK;
-			}
+			case '!':
+			case '>':
+			case '<':
+			case '+':
+			case '-':
+			case '/':
+			case '*':
+			case '%':
+			case '&':
+			case '|':
+			case '^':
 			case '~': {
-				r_token.type = TK_OP_BIT_INVERT;
-
+				static constexpr TokenType tokens[] = { TK_OP_NOT, TK_OP_NOT_EQUAL, TK_OP_GREATER, TK_OP_GREATER_EQUAL, TK_OP_SHIFT_RIGHT, TK_OP_LESS, TK_OP_LESS_EQUAL, TK_OP_SHIFT_LEFT, TK_OP_ADD, TK_OP_SUB, TK_OP_DIV, TK_OP_MUL, TK_OP_POW, TK_OP_MOD, TK_OP_BIT_AND, TK_OP_AND, TK_OP_BIT_OR, TK_OP_OR, TK_OP_BIT_XOR, TK_OP_BIT_INVERT };
+				int32_t width = 0;
+				int32_t token = godot_expression_operator_token(uint32_t(cchar), uint32_t(expression[str_ofs]), &width);
+				r_token.type = tokens[token];
+				str_ofs += width - 1;
 				return OK;
 			}
 			case '\'':
@@ -1072,65 +1009,84 @@ Expression::ENode *Expression::_parse_expression() {
 
 			bool unary = false;
 
+			int32_t rust_op = -1;
 			switch (expression_nodes[i].op) {
 				case Variant::OP_POWER:
-					priority = 0;
+					rust_op = 0;
 					break;
 				case Variant::OP_BIT_NEGATE:
-					priority = 1;
-					unary = true;
+					rust_op = 1;
 					break;
 				case Variant::OP_NEGATE:
-					priority = 2;
-					unary = true;
+					rust_op = 2;
 					break;
 				case Variant::OP_MULTIPLY:
+					rust_op = 3;
+					break;
 				case Variant::OP_DIVIDE:
+					rust_op = 4;
+					break;
 				case Variant::OP_MODULE:
-					priority = 3;
+					rust_op = 5;
 					break;
 				case Variant::OP_ADD:
+					rust_op = 6;
+					break;
 				case Variant::OP_SUBTRACT:
-					priority = 4;
+					rust_op = 7;
 					break;
 				case Variant::OP_SHIFT_LEFT:
+					rust_op = 8;
+					break;
 				case Variant::OP_SHIFT_RIGHT:
-					priority = 5;
+					rust_op = 9;
 					break;
 				case Variant::OP_BIT_AND:
-					priority = 6;
+					rust_op = 10;
 					break;
 				case Variant::OP_BIT_XOR:
-					priority = 7;
+					rust_op = 11;
 					break;
 				case Variant::OP_BIT_OR:
-					priority = 8;
+					rust_op = 12;
 					break;
 				case Variant::OP_LESS:
+					rust_op = 13;
+					break;
 				case Variant::OP_LESS_EQUAL:
+					rust_op = 14;
+					break;
 				case Variant::OP_GREATER:
+					rust_op = 15;
+					break;
 				case Variant::OP_GREATER_EQUAL:
+					rust_op = 16;
+					break;
 				case Variant::OP_EQUAL:
+					rust_op = 17;
+					break;
 				case Variant::OP_NOT_EQUAL:
-					priority = 9;
+					rust_op = 18;
 					break;
 				case Variant::OP_IN:
-					priority = 11;
+					rust_op = 19;
 					break;
 				case Variant::OP_NOT:
-					priority = 12;
-					unary = true;
+					rust_op = 20;
 					break;
 				case Variant::OP_AND:
-					priority = 13;
+					rust_op = 21;
 					break;
 				case Variant::OP_OR:
-					priority = 14;
+					rust_op = 22;
 					break;
-				default: {
-					_set_error("Parser bug, invalid operator in expression: " + itos(expression_nodes[i].op));
-					return nullptr;
-				}
+				default:
+					break;
+			}
+			priority = godot_expression_precedence(rust_op, &unary);
+			if (priority < 0) {
+				_set_error("Parser bug, invalid operator in expression: " + itos(expression_nodes[i].op));
+				return nullptr;
 			}
 
 			if (priority < min_priority) {
