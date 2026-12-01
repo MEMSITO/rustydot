@@ -56,31 +56,16 @@ void RandomPCG::randomize() {
 	seed(((uint64_t)OS::get_singleton()->get_unix_time() + OS::get_singleton()->get_ticks_usec()) * pcg.state + PCG_DEFAULT_INC_64);
 }
 
-// Depends on Vector and vformat, which are still C++ types, so it remains here.
+// Godot diagnostics stay here; the selection kernel is shared in Rust.
+extern "C" int64_t godot_random_pcg_weighted(RandomPCG *rng, const float *weights, size_t count);
+
 int64_t RandomPCG::rand_weighted(const Vector<float> &p_weights) {
 	ERR_FAIL_COND_V_MSG(p_weights.is_empty(), -1, "Weights array is empty.");
-	int64_t weights_size = p_weights.size();
 	const float *weights = p_weights.ptr();
-	float weights_sum = 0.0;
-	for (int64_t i = 0; i < weights_size; ++i) {
+	for (int64_t i = 0; i < p_weights.size(); ++i) {
 		ERR_FAIL_COND_V_MSG(weights[i] < 0.0, -1, vformat("Weight array contains the negative value %f at index %d.", weights[i], i));
-		weights_sum += weights[i];
 	}
-
-	float remaining_distance = randf() * weights_sum;
-	for (int64_t i = 0; i < weights_size; ++i) {
-		remaining_distance -= weights[i];
-		if (remaining_distance < 0) {
-			return i;
-		}
-	}
-
-	for (int64_t i = weights_size - 1; i >= 0; --i) {
-		if (weights[i] > 0) {
-			return i;
-		}
-	}
-	return -1;
+	return godot_random_pcg_weighted(this, weights, p_weights.size());
 }
 
 // Implemented in Rust.

@@ -36,9 +36,10 @@
 #include "core/string/ustring.h"
 #include "core/templates/hash_map.h"
 
-#include <thirdparty/misc/ok_color.h>
-
 extern "C" {
+void godot_color_set_ok_hsl(float h, float s, float l, float a, Color *out);
+void godot_color_set_ok_hsv(float h, float s, float v, float a, Color *out);
+float godot_color_get_ok_hsl(const Color *c, uint32_t component);
 uint32_t godot_color_to_rgba32(const Color *c);
 uint32_t godot_color_to_argb32(const Color *c);
 uint32_t godot_color_to_abgr32(const Color *c);
@@ -125,29 +126,11 @@ void Color::set_hsv(float p_h, float p_s, float p_v, float p_alpha) {
 }
 
 void Color::set_ok_hsl(float p_h, float p_s, float p_l, float p_alpha) {
-	ok_color::HSL hsl;
-	hsl.h = p_h;
-	hsl.s = p_s;
-	hsl.l = p_l;
-	ok_color::RGB rgb = ok_color::okhsl_to_srgb(hsl);
-	Color c = Color(rgb.r, rgb.g, rgb.b, p_alpha).clamp();
-	r = c.r;
-	g = c.g;
-	b = c.b;
-	a = c.a;
+	godot_color_set_ok_hsl(p_h, p_s, p_l, p_alpha, this);
 }
 
 void Color::set_ok_hsv(float p_h, float p_s, float p_v, float p_alpha) {
-	ok_color::HSV hsv;
-	hsv.h = p_h;
-	hsv.s = p_s;
-	hsv.v = p_v;
-	ok_color::RGB rgb = ok_color::okhsv_to_srgb(hsv);
-	Color c = Color(rgb.r, rgb.g, rgb.b, p_alpha).clamp();
-	r = c.r;
-	g = c.g;
-	b = c.b;
-	a = c.a;
+	godot_color_set_ok_hsv(p_h, p_s, p_v, p_alpha, this);
 }
 
 bool Color::is_equal_approx(const Color &p_color) const {
@@ -356,37 +339,13 @@ Color Color::from_ok_hsv(float p_h, float p_s, float p_l, float p_alpha) {
 }
 
 float Color::get_ok_hsl_h() const {
-	ok_color::RGB rgb;
-	rgb.r = r;
-	rgb.g = g;
-	rgb.b = b;
-	ok_color::HSL ok_hsl = ok_color::srgb_to_okhsl(rgb);
-	if (Math::is_nan(ok_hsl.h)) {
-		return 0.0f;
-	}
-	return CLAMP(ok_hsl.h, 0.0f, 1.0f);
+	return godot_color_get_ok_hsl(this, 0);
 }
 
 float Color::get_ok_hsl_s() const {
-	ok_color::RGB rgb;
-	rgb.r = r;
-	rgb.g = g;
-	rgb.b = b;
-	ok_color::HSL ok_hsl = ok_color::srgb_to_okhsl(rgb);
-	if (Math::is_nan(ok_hsl.s)) {
-		return 0.0f;
-	}
-	return CLAMP(ok_hsl.s, 0.0f, 1.0f);
+	return godot_color_get_ok_hsl(this, 1);
 }
 
 float Color::get_ok_hsl_l() const {
-	ok_color::RGB rgb;
-	rgb.r = r;
-	rgb.g = g;
-	rgb.b = b;
-	ok_color::HSL ok_hsl = ok_color::srgb_to_okhsl(rgb);
-	if (Math::is_nan(ok_hsl.l)) {
-		return 0.0f;
-	}
-	return CLAMP(ok_hsl.l, 0.0f, 1.0f);
+	return godot_color_get_ok_hsl(this, 2);
 }

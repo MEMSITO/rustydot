@@ -33,7 +33,7 @@
 // Ported computational kernels for Rustydot. FFI pointers are borrowed for the
 // duration of each synchronous call; C++ retains ownership of engine objects.
 
-use crate::aabb::Real;
+use crate::math_defs::Real;
 fn field_index(kind:u32, field:&[u32])->Option<usize>{
     let names:&[&[u8]]=match kind {
         0 => &[b"x", b"y"],
@@ -55,11 +55,10 @@ fn field_index(kind:u32, field:&[u32])->Option<usize>{
     };
     names.iter().position(|name|name.len()==field.len() && name.iter().zip(field).all(|(&a,&b)|u32::from(a)==b))
 }
-unsafe fn assign<T:Copy>(kind:u32,field:*const u32,len:usize,sources:*const *const T,targets:*const *mut T,count:usize){
-    if len==0 || field.is_null() || sources.is_null() || targets.is_null(){return;}
-    let field=core::slice::from_raw_parts(field,len);
-    if let Some(i)=field_index(kind,field){if i<count{let s=*sources.add(i);let t=*targets.add(i);if !s.is_null()&&!t.is_null(){*t=*s;}}}
-}
-#[no_mangle] pub unsafe extern "C" fn godot_fieldwise_assign_real(kind:u32,field:*const u32,len:usize,sources:*const *const Real,targets:*const *mut Real,count:usize){assign(kind,field,len,sources,targets,count)}
-#[no_mangle] pub unsafe extern "C" fn godot_fieldwise_assign_i32(kind:u32,field:*const u32,len:usize,sources:*const *const i32,targets:*const *mut i32,count:usize){assign(kind,field,len,sources,targets,count)}
+
+
 #[cfg(test)] mod tests {use super::*;#[test] fn unknown(){assert_eq!(field_index(0,&[b'z' as u32]),None);assert_eq!(field_index(0,&[b'y' as u32]),Some(1));}}
+
+#[path = "ffi/math_fieldwise.rs"]
+pub mod ffi;
+pub use self::ffi::*;

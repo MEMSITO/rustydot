@@ -39,6 +39,15 @@
 class String;
 struct Vector2i;
 
+struct Vector2;
+extern "C" {
+void godot_vector2_cubic_interpolate(const Vector2 *self, const Vector2 *b, const Vector2 *pre_a, const Vector2 *post_b, real_t weight, Vector2 *out);
+void godot_vector2_cubic_interpolate_in_time(const Vector2 *self, const Vector2 *b, const Vector2 *pre_a, const Vector2 *post_b, real_t weight, real_t b_t, real_t pre_a_t, real_t post_b_t, Vector2 *out);
+void godot_vector2_bezier_interpolate(const Vector2 *self, const Vector2 *control_1, const Vector2 *control_2, const Vector2 *end, real_t t, Vector2 *out);
+void godot_vector2_bezier_derivative(const Vector2 *self, const Vector2 *control_1, const Vector2 *control_2, const Vector2 *end, real_t t, Vector2 *out);
+void godot_vector2_slerp(const Vector2 *self, const Vector2 *to, real_t weight, Vector2 *out);
+}
+
 struct [[nodiscard]] Vector2 {
 	static const Vector2 LEFT;
 	static const Vector2 RIGHT;
@@ -324,44 +333,33 @@ Vector2 Vector2::lerp(const Vector2 &p_to, real_t p_weight) const {
 }
 
 Vector2 Vector2::slerp(const Vector2 &p_to, real_t p_weight) const {
-	real_t start_length_sq = length_squared();
-	real_t end_length_sq = p_to.length_squared();
-	if (unlikely(start_length_sq == 0.0f || end_length_sq == 0.0f)) {
-		// Zero length vectors have no angle, so the best we can do is either lerp or throw an error.
-		return lerp(p_to, p_weight);
-	}
-	real_t start_length = Math::sqrt(start_length_sq);
-	real_t result_length = Math::lerp(start_length, Math::sqrt(end_length_sq), p_weight);
-	real_t angle = angle_to(p_to);
-	return rotated(angle * p_weight) * (result_length / start_length);
+	Vector2 out;
+	godot_vector2_slerp(this, &p_to, p_weight, &out);
+	return out;
 }
 
 Vector2 Vector2::cubic_interpolate(const Vector2 &p_b, const Vector2 &p_pre_a, const Vector2 &p_post_b, real_t p_weight) const {
-	Vector2 res = *this;
-	res.x = Math::cubic_interpolate(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight);
-	res.y = Math::cubic_interpolate(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight);
-	return res;
+	Vector2 out;
+	godot_vector2_cubic_interpolate(this, &p_b, &p_pre_a, &p_post_b, p_weight, &out);
+	return out;
 }
 
 Vector2 Vector2::cubic_interpolate_in_time(const Vector2 &p_b, const Vector2 &p_pre_a, const Vector2 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
-	Vector2 res = *this;
-	res.x = Math::cubic_interpolate_in_time(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.y = Math::cubic_interpolate_in_time(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	return res;
+	Vector2 out;
+	godot_vector2_cubic_interpolate_in_time(this, &p_b, &p_pre_a, &p_post_b, p_weight, p_b_t, p_pre_a_t, p_post_b_t, &out);
+	return out;
 }
 
 Vector2 Vector2::bezier_interpolate(const Vector2 &p_control_1, const Vector2 &p_control_2, const Vector2 &p_end, real_t p_t) const {
-	Vector2 res = *this;
-	res.x = Math::bezier_interpolate(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_interpolate(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	return res;
+	Vector2 out;
+	godot_vector2_bezier_interpolate(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 Vector2 Vector2::bezier_derivative(const Vector2 &p_control_1, const Vector2 &p_control_2, const Vector2 &p_end, real_t p_t) const {
-	Vector2 res = *this;
-	res.x = Math::bezier_derivative(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_derivative(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	return res;
+	Vector2 out;
+	godot_vector2_bezier_derivative(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 Vector2 Vector2::direction_to(const Vector2 &p_to) const {

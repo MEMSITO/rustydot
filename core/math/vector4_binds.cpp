@@ -70,8 +70,10 @@ Vector4 Vector4::normalized() const {
 	godot_vector4_normalized(this, &out);
 	return out;
 }
+extern "C" bool godot_vector4_is_normalized_with_tolerance(const Vector4 *v, real_t tolerance);
+
 bool Vector4::is_normalized() const {
-	return godot_vector4_is_normalized(this);
+	return godot_vector4_is_normalized_with_tolerance(this, static_cast<real_t>(UNIT_EPSILON));
 }
 real_t Vector4::distance_to(const Vector4 &p_to) const {
 	return godot_vector4_distance_to(this, &p_to);

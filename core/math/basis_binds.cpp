@@ -37,6 +37,13 @@
 #define cofac(row1, col1, row2, col2) \
 	(rows[row1][col1] * rows[row2][col2] - rows[row1][col2] * rows[row2][col1])
 
+extern "C" {
+void godot_basis_get_euler_normalized(const Basis *a, int32_t order, Vector3 *out);
+void godot_basis_get_rotation_axis_angle(const Basis *a, Vector3 *axis, real_t *angle);
+void godot_basis_get_rotation_axis_angle_local(const Basis *a, Vector3 *axis, real_t *angle);
+void godot_basis_rotate_to_align(Basis *a, const Vector3 *start, const Vector3 *end);
+}
+
 void Basis::invert() {
 #ifdef MATH_CHECKS
 	const real_t det = rows[0][0] * cofac(1, 1, 2, 2) + rows[0][1] * cofac(1, 2, 2, 0) + rows[0][2] * cofac(1, 0, 2, 1);
@@ -253,6 +260,7 @@ void Basis::rotate(const Quaternion &p_quaternion) {
 }
 
 Vector3 Basis::get_euler_normalized(EulerOrder p_order) const {
+#ifdef MATH_CHECKS
 	// Assumes that the matrix can be decomposed into a proper rotation and scaling matrix as M = R.S,
 	// and returns the Euler angles corresponding to the rotation part, complementing get_scale().
 	// See the comment in get_scale() for further information.
@@ -264,6 +272,12 @@ Vector3 Basis::get_euler_normalized(EulerOrder p_order) const {
 	}
 
 	return m.get_euler(p_order);
+#else
+	ERR_FAIL_COND_V_MSG(static_cast<int32_t>(p_order) < 0 || static_cast<int32_t>(p_order) > 5, Vector3(), "Invalid parameter for get_euler(order)");
+	Vector3 out;
+	godot_basis_get_euler_normalized(this, static_cast<int32_t>(p_order), &out);
+	return out;
+#endif
 }
 
 Quaternion Basis::get_rotation_quaternion() const {
@@ -287,6 +301,7 @@ Quaternion Basis::get_rotation_quaternion() const {
 }
 
 void Basis::rotate_to_align(Vector3 p_start_direction, Vector3 p_end_direction) {
+#ifdef MATH_CHECKS
 	// Takes two vectors and rotates the basis from the first vector to the second vector.
 	// Adopted from: https://gist.github.com/kevinmoran/b45980723e53edeb8a5a43c49f134724
 	const Vector3 axis = p_start_direction.cross(p_end_direction).normalized();
@@ -296,9 +311,13 @@ void Basis::rotate_to_align(Vector3 p_start_direction, Vector3 p_end_direction) 
 		const real_t angle_rads = Math::acos(dot);
 		*this = Basis(axis, angle_rads) * (*this);
 	}
+#else
+	godot_basis_rotate_to_align(this, &p_start_direction, &p_end_direction);
+#endif
 }
 
 void Basis::get_rotation_axis_angle(Vector3 &p_axis, real_t &p_angle) const {
+#ifdef MATH_CHECKS
 	// Assumes that the matrix can be decomposed into a proper rotation and scaling matrix as M = R.S,
 	// and returns the Euler angles corresponding to the rotation part, complementing get_scale().
 	// See the comment in get_scale() for further information.
@@ -310,9 +329,13 @@ void Basis::get_rotation_axis_angle(Vector3 &p_axis, real_t &p_angle) const {
 	}
 
 	m.get_axis_angle(p_axis, p_angle);
+#else
+	godot_basis_get_rotation_axis_angle(this, &p_axis, &p_angle);
+#endif
 }
 
 void Basis::get_rotation_axis_angle_local(Vector3 &p_axis, real_t &p_angle) const {
+#ifdef MATH_CHECKS
 	// Assumes that the matrix can be decomposed into a proper rotation and scaling matrix as M = R.S,
 	// and returns the Euler angles corresponding to the rotation part, complementing get_scale().
 	// See the comment in get_scale() for further information.
@@ -326,6 +349,9 @@ void Basis::get_rotation_axis_angle_local(Vector3 &p_axis, real_t &p_angle) cons
 
 	m.get_axis_angle(p_axis, p_angle);
 	p_angle = -p_angle;
+#else
+	godot_basis_get_rotation_axis_angle_local(this, &p_axis, &p_angle);
+#endif
 }
 
 Vector3 Basis::get_euler(EulerOrder p_order) const {

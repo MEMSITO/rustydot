@@ -33,53 +33,119 @@
 // Rust counterparts of the Math:: helpers from core/math/math_funcs.h and
 // core/math/math_funcs.cpp. Operation order is kept identical to the C++ originals.
 
-use crate::aabb::Real;
 
 // ----------------------------------------------------------------------------
 // Real-typed helpers used by other Rust modules (inline in the C++ header).
 // ----------------------------------------------------------------------------
 
-#[inline]
-pub fn lerp(from: Real, to: Real, weight: Real) -> Real {
-    from + (to - from) * weight
+macro_rules! scalar_math {
+    ($module:ident, $ty:ty, $tau:expr) => {
+        pub mod $module {
+            type Scalar = $ty;
+            const TAU: Scalar = $tau;
+            #[inline]
+            pub fn lerp(from: Scalar, to: Scalar, weight: Scalar) -> Scalar {
+                from + (to - from) * weight
+            }
+
+            #[inline]
+            pub fn cubic_interpolate(from: Scalar, to: Scalar, pre: Scalar, post: Scalar, weight: Scalar) -> Scalar {
+                0.5 * ((from * 2.0)
+                    + (-pre + to) * weight
+                    + (2.0 * pre - 5.0 * from + 4.0 * to - post) * (weight * weight)
+                    + (-pre + 3.0 * from - 3.0 * to + post) * (weight * weight * weight))
+            }
+
+            /// Barry-Goldman method.
+            #[inline]
+            pub fn cubic_interpolate_in_time(
+                from: Scalar,
+                to: Scalar,
+                pre: Scalar,
+                post: Scalar,
+                weight: Scalar,
+                to_t: Scalar,
+                pre_t: Scalar,
+                post_t: Scalar,
+            ) -> Scalar {
+                let t = lerp(0.0, to_t, weight);
+                let a1 = lerp(pre, from, if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t });
+                let a2 = lerp(from, to, if to_t == 0.0 { 0.5 } else { t / to_t });
+                let a3 = lerp(
+                    to,
+                    post,
+                    if post_t - to_t == 0.0 { 1.0 } else { (t - to_t) / (post_t - to_t) },
+                );
+                let b1 = lerp(
+                    a1,
+                    a2,
+                    if to_t - pre_t == 0.0 { 0.0 } else { (t - pre_t) / (to_t - pre_t) },
+                );
+                let b2 = lerp(a2, a3, if post_t == 0.0 { 1.0 } else { t / post_t });
+                lerp(b1, b2, if to_t == 0.0 { 0.5 } else { t / to_t })
+            }
+
+            #[inline]
+            pub fn bezier_interpolate(a: Scalar, b: Scalar, c: Scalar, d: Scalar, t: Scalar) -> Scalar {
+                let omt = 1.0 - t;
+                let omt2 = omt * omt;
+                let omt3 = omt2 * omt;
+                let t2 = t * t;
+                let t3 = t2 * t;
+                a * omt3 + b * omt2 * t * 3.0 + c * omt * t2 * 3.0 + d * t3
+            }
+
+            #[inline]
+            pub fn bezier_derivative(a: Scalar, b: Scalar, c: Scalar, d: Scalar, t: Scalar) -> Scalar {
+                let omt = 1.0 - t;
+                let omt2 = omt * omt;
+                let t2 = t * t;
+                (b - a) * 3.0 * omt2 + (c - b) * 6.0 * omt * t + (d - c) * 3.0 * t2
+            }
+
+            #[inline]
+            pub fn angle_difference(from: Scalar, to: Scalar) -> Scalar {
+                let difference = (to - from) % TAU;
+                (2.0 * difference) % TAU - difference
+            }
+
+            #[inline]
+            pub fn lerp_angle(from: Scalar, to: Scalar, weight: Scalar) -> Scalar {
+                from + angle_difference(from, to) * weight
+            }
+
+            #[inline]
+            fn unwrap_angles(from: Scalar, to: Scalar, pre: Scalar, post: Scalar) -> (Scalar, Scalar, Scalar, Scalar) {
+                let from = from % TAU;
+                let pre_diff = (pre - from) % TAU;
+                let pre = from + (2.0 * pre_diff) % TAU - pre_diff;
+                let to_diff = (to - from) % TAU;
+                let to = from + (2.0 * to_diff) % TAU - to_diff;
+                let post_diff = (post - to) % TAU;
+                let post = to + (2.0 * post_diff) % TAU - post_diff;
+                (from, to, pre, post)
+            }
+
+            pub fn cubic_interpolate_angle(from: Scalar, to: Scalar, pre: Scalar, post: Scalar, t: Scalar) -> Scalar {
+                let (from, to, pre, post) = unwrap_angles(from, to, pre, post);
+                cubic_interpolate(from, to, pre, post, t)
+            }
+
+            pub fn cubic_interpolate_angle_in_time(from: Scalar, to: Scalar, pre: Scalar, post: Scalar, t: Scalar, to_t: Scalar, pre_t: Scalar, post_t: Scalar) -> Scalar {
+                let (from, to, pre, post) = unwrap_angles(from, to, pre, post);
+                cubic_interpolate_in_time(from, to, pre, post, t, to_t, pre_t, post_t)
+            }
+        }
+    };
 }
 
-#[inline]
-pub fn cubic_interpolate(from: Real, to: Real, pre: Real, post: Real, weight: Real) -> Real {
-    0.5 * ((from * 2.0)
-        + (-pre + to) * weight
-        + (2.0 * pre - 5.0 * from + 4.0 * to - post) * (weight * weight)
-        + (-pre + 3.0 * from - 3.0 * to + post) * (weight * weight * weight))
-}
+scalar_math!(f32_math, f32, core::f32::consts::TAU);
+scalar_math!(f64_math, f64, core::f64::consts::TAU);
 
-/// Barry-Goldman method.
-#[inline]
-pub fn cubic_interpolate_in_time(
-    from: Real,
-    to: Real,
-    pre: Real,
-    post: Real,
-    weight: Real,
-    to_t: Real,
-    pre_t: Real,
-    post_t: Real,
-) -> Real {
-    let t = lerp(0.0, to_t, weight);
-    let a1 = lerp(pre, from, if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t });
-    let a2 = lerp(from, to, if to_t == 0.0 { 0.5 } else { t / to_t });
-    let a3 = lerp(
-        to,
-        post,
-        if post_t - to_t == 0.0 { 1.0 } else { (t - to_t) / (post_t - to_t) },
-    );
-    let b1 = lerp(
-        a1,
-        a2,
-        if to_t - pre_t == 0.0 { 0.0 } else { (t - pre_t) / (to_t - pre_t) },
-    );
-    let b2 = lerp(a2, a3, if post_t == 0.0 { 1.0 } else { t / post_t });
-    lerp(b1, b2, if to_t == 0.0 { 0.5 } else { t / to_t })
-}
+#[cfg(not(feature = "double_precision"))]
+pub use f32_math::{lerp, cubic_interpolate, cubic_interpolate_in_time, bezier_interpolate, bezier_derivative, angle_difference, lerp_angle, cubic_interpolate_angle, cubic_interpolate_angle_in_time};
+#[cfg(feature = "double_precision")]
+pub use f64_math::{lerp, cubic_interpolate, cubic_interpolate_in_time, bezier_interpolate, bezier_derivative, angle_difference, lerp_angle, cubic_interpolate_angle, cubic_interpolate_angle_in_time};
 
 // ----------------------------------------------------------------------------
 // Non-inline helpers from math_funcs.cpp (double only, as in the original).
@@ -168,8 +234,21 @@ pub fn larger_prime(val: u32) -> u32 {
 }
 
 // C ABI: plain scalar arguments, no aggregates.
-#[no_mangle] pub extern "C" fn godot_math_step_decimals(step: f64) -> i32 { step_decimals(step) }
-#[no_mangle] pub extern "C" fn godot_math_range_step_decimals(step: f64) -> i32 { range_step_decimals(step) }
-#[no_mangle] pub extern "C" fn godot_math_ease(x: f64, c: f64) -> f64 { ease(x, c) }
-#[no_mangle] pub extern "C" fn godot_math_snapped(value: f64, step: f64) -> f64 { snapped(value, step) }
-#[no_mangle] pub extern "C" fn godot_math_larger_prime(val: u32) -> u32 { larger_prime(val) }
+
+
+#[cfg(test)]
+mod foundation_tests {
+    use super::*;
+    #[test]
+    fn angular_wrap_and_bezier() {
+        let d = f64_math::angle_difference(350.0_f64.to_radians(), 10.0_f64.to_radians());
+        assert!((d.to_degrees() - 20.0).abs() < 1e-10);
+        assert_eq!(f32_math::bezier_interpolate(0.0, 1.0, 2.0, 3.0, 0.0), 0.0);
+        assert_eq!(f64_math::bezier_interpolate(0.0, 1.0, 2.0, 3.0, 1.0), 3.0);
+        assert_eq!(f32_math::bezier_derivative(0.0, 1.0, 2.0, 3.0, 0.5), 3.0);
+    }
+}
+
+#[path = "ffi/math_funcs.rs"]
+pub mod ffi;
+pub use self::ffi::*;

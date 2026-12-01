@@ -1,0 +1,55 @@
+name: Rustydot Math
+on:
+  push:
+    paths: ['core/math/**', '.github/workflows/rustydot-math-ci.yml']
+  pull_request:
+    paths: ['core/math/**', '.github/workflows/rustydot-math-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        precision: [single, double]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/rustydot-math
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - name: Test and build Rust math
+        run: |
+          args=()
+          if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi
+          cargo +stable test --locked "${args[@]}"
+          cargo +stable build --release --locked "${args[@]}"
+      - name: SCons target-selection tests
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: C ABI smoke test
+        if: runner.os == 'Linux'
+        run: |
+          args=()
+          if [[ '${{ matrix.precision }}' == double ]]; then args+=(-DRUSTYDOT_DOUBLE_PRECISION); fi
+          g++ -std=c++17 "${args[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/libgodot_math.a" -lpthread -ldl -lm -lrt -lutil -o "$RUNNER_TEMP/abi_smoke"
+          "$RUNNER_TEMP/abi_smoke"
+  cross-check:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/rustydot-math
+    defaults:
+      run:
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup target add --toolchain stable aarch64-unknown-linux-gnu
+      - run: cargo +stable check --locked --target aarch64-unknown-linux-gnu
+      - run: cargo +stable check --locked --target aarch64-unknown-linux-gnu --features double_precision

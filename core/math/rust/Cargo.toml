@@ -10,3 +10,10 @@ crate-type = ["staticlib", "rlib"]
 [features]
 default = []
 double_precision = []
+
+# The C++ caller cannot catch a Rust panic crossing a C ABI boundary.
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

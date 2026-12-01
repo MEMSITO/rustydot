@@ -1,44 +1,103 @@
 #!/usr/bin/env python
 from misc.utility.scons_hints import *
 
+import importlib.util
+import json
 import os
 import subprocess
+from pathlib import Path
 
 Import("env")
 
 env.add_source_files(env.core_sources, "*.cpp")
 
-rust_dir = Dir("rust").srcnode().abspath
-cargo_manifest = os.path.join(rust_dir, "Cargo.toml")
-target_dir = os.path.join(rust_dir, "target")
+# SCsub is executed by SCons, not imported as a Python package. Load the
+# adjacent helper explicitly so the same functions work in standalone tests.
+math_dir = Path(Dir("rust").srcnode().abspath).parent
+spec = importlib.util.spec_from_file_location("rustydot_math_build", math_dir / "rust_build.py")
+rust_build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rust_build)
 
-is_release = env.get("target", "editor") != "debug"
-profile_dir = "release" if is_release else "debug"
-lib_filename = "godot_math.lib" if env["platform"] == "windows" else "libgodot_math.a"
-rust_lib_path = os.path.join(target_dir, profile_dir, lib_filename)
+rust_dir = math_dir / "rust"
+process_env = os.environ.copy()
+# Preserve compiler/SDK environment configured by the platform detector.
+process_env.update({
+    key: os.pathsep.join(map(str, value)) if isinstance(value, (list, tuple)) else str(value)
+    for key, value in env.get("ENV", {}).items()
+})
+cargo = process_env.get("RUSTYDOT_CARGO", "cargo")
+
+try:
+    triple = rust_build.select_target(
+        env["platform"],
+        env["arch"],
+        msvc=bool(env.msvc),
+        simulator=bool(env.get("simulator", False)),
+        override=process_env.get("RUSTYDOT_RUST_TARGET"),
+    )
+    profile = rust_build.select_profile(env["optimize"], process_env.get("RUSTYDOT_RUST_PROFILE"))
+    if triple.endswith("-windows-msvc") and env.get("debug_crt", False):
+        raise ValueError("Rust math does not yet support the MSVC debug CRT (/MDd); build with debug_crt=no")
+except ValueError as exc:
+    raise RuntimeError(f"Rustydot math: {exc}") from exc
+
+static_crt = bool(env.get("use_static_cpp", False)) if triple.endswith("-windows-msvc") else False
+process_env = rust_build.cargo_environment(process_env, triple=triple, static_crt=static_crt)
+
+
+# Including toolchain identity in the configuration avoids reusing an artifact
+# after switching Rust versions. Missing Rust is diagnosed by the build action.
+def tool_version(command):
+    try:
+        return subprocess.check_output(
+            command, env=process_env, cwd=str(rust_dir), stderr=subprocess.STDOUT, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unavailable"
+
+
+config = {
+    "platform": env["platform"],
+    "arch": env["arch"],
+    "target": env["target"],
+    "triple": triple,
+    "profile": profile,
+    "precision": env["precision"],
+    "static_crt": static_crt,
+    "cargo": cargo,
+    "cargo_version": tool_version([cargo, "--version"]),
+    "rustc_version": tool_version([process_env.get("RUSTC", "rustc"), "-Vv"]),
+    "environment": rust_build.environment_fingerprint(process_env),
+}
+rust_target_dir, rust_lib_path = rust_build.cargo_paths(rust_dir, config)
+command = rust_build.cargo_command(cargo, rust_dir, rust_target_dir, config)
 
 
 def build_rust_math(target, source, env):
-    cmd = ["cargo", "build", "--manifest-path", cargo_manifest]
-    if is_release:
-        cmd.append("--release")
-    if env.get("precision") == "double":
-        cmd.extend(["--features", "double_precision"])
-
-    subprocess.check_call(cmd)
+    print(f"Building Rust math ({triple}, {config['precision']}, {profile})")
+    try:
+        subprocess.check_call(command, cwd=str(rust_dir), env=process_env)
+    except FileNotFoundError as exc:
+        raise RuntimeError("Rustydot math requires Cargo and a Rust toolchain in PATH") from exc
+    if not rust_lib_path.is_file():
+        raise RuntimeError(f"Cargo did not produce the expected static library: {rust_lib_path}")
     return 0
 
 
-rust_sources = [cargo_manifest] + [
-    os.path.join(rust_dir, "src", f) for f in os.listdir(os.path.join(rust_dir, "src")) if f.endswith(".rs")
-]
-
-rust_lib = env.Command(rust_lib_path, rust_sources, build_rust_math)
-env.AlwaysBuild(rust_lib)
-
-env.Append(LIBS=[File(rust_lib_path)])
-
-if env["platform"] == "windows":
-    env.Append(LIBS=["ws2_32", "userenv", "ntdll", "bcrypt"])
-elif env["platform"] in ["linuxbsd", "macos"]:
-    env.Append(LIBS=["pthread", "dl", "m"])
+rust_sources = rust_build.rust_dependencies(rust_dir)
+rust_sources += [str(math_dir / "SCsub"), str(math_dir / "rust_build.py")]
+if process_env.get("CARGO_HOME"):
+    cargo_home = Path(process_env["CARGO_HOME"])
+else:
+    cargo_home = Path.home() / ".cargo"
+for name in ("config", "config.toml"):
+    file = cargo_home / name
+    if file.is_file() and str(file) not in rust_sources:
+        rust_sources.append(str(file))
+# A Value dependency tracks precision/profile/target/toolchain changes without
+# invoking Cargo every time. The explicit library Node establishes link order.
+rust_sources.append(env.Value(json.dumps(config, sort_keys=True)))
+rust_lib = env.Command(str(rust_lib_path), rust_sources, build_rust_math)
+env.Clean(rust_lib, str(rust_target_dir))
+env.Append(LIBS=[rust_lib[0]])
+env.AppendUnique(LIBS=rust_build.native_libraries(triple))

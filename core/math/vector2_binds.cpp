@@ -56,8 +56,10 @@ Vector2 Vector2::normalized() const {
 	godot_vector2_normalized(this, &out);
 	return out;
 }
+extern "C" bool godot_vector2_is_normalized_with_tolerance(const Vector2 *v, real_t tolerance);
+
 bool Vector2::is_normalized() const {
-	return godot_vector2_is_normalized(this);
+	return godot_vector2_is_normalized_with_tolerance(this, static_cast<real_t>(UNIT_EPSILON));
 }
 real_t Vector2::distance_to(const Vector2 &p_vector2) const {
 	return godot_vector2_distance_to(this, &p_vector2);

@@ -22,6 +22,8 @@
 /core/input/                                  @godotengine/input
 /core/input/**/*.py                           @godotengine/input @godotengine/buildsystem
 /core/input/**/SCsub                          @godotengine/input @godotengine/buildsystem
+/core/math/rust/tests/ @godotengine/tests
+/core/math/rust/tests/test_rust_build.py @godotengine/tests @godotengine/buildsystem
 
 # Doc
 
