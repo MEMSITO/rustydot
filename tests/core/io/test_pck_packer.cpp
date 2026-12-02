@@ -96,8 +96,8 @@ TEST_CASE("[PCKPacker] Pack a PCK file with some files and directories") {
 	const Vector<uint8_t> buffer = String("Hello world!").to_utf8_buffer();
 
 	CHECK_MESSAGE(
-			pck_packer.add_file("version.py", version_path) == OK,
-			"Adding a file to the PCK should return an OK error code.");
+			pck_packer.add_file("version.py", version_path, true) == OK,
+			"Adding an encrypted file to the PCK should return an OK error code.");
 	CHECK_MESSAGE(
 			pck_packer.add_file("some/directories with spaces/to/create/icon.png", icon_png_path) == OK,
 			"Adding a file to a new subdirectory in the PCK should return an OK error code.");
