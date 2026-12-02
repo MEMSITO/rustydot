@@ -140,18 +140,18 @@ jobs:
           echo "Disk usage after:" && df -h
 
       - name: Restore rustydot build cache
-        uses: ./.github/actions/rustydot-cache-restore
+        uses: ./.github/actions/godot-cache-restore
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true
 
       - name: Setup Python and SCons
         if: "!matrix.legacy-scons"
-        uses: ./.github/actions/rustydot-deps
+        uses: ./.github/actions/godot-deps
 
       - name: Setup Python and SCons (legacy versions)
         if: matrix.legacy-scons
-        uses: ./.github/actions/rustydot-deps
+        uses: ./.github/actions/godot-deps
         with:
           # Sync with Ensure*Version in SConstruct.
           python-version: "3.10"
@@ -187,7 +187,7 @@ jobs:
           make-default: false
 
       - name: Compilation
-        uses: ./.github/actions/rustydot-build
+        uses: ./.github/actions/godot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }} ${{ matrix.scons-flags }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
           platform: linuxbsd
@@ -200,7 +200,7 @@ jobs:
           changed-files: ${{ inputs.changed-files }}
 
       - name: Compilation (rustydot-cpp)
-        uses: ./.github/actions/rustydot-cpp-build
+        uses: ./.github/actions/godot-cpp-build
         if: matrix.rustydot-cpp
         with:
           bin: ${{ matrix.bin }}
@@ -208,7 +208,7 @@ jobs:
           rustydot-cpp-branch: ${{ env.rustydot_CPP_BRANCH }}
 
       - name: Save rustydot build cache
-        uses: ./.github/actions/rustydot-cache-save
+        uses: ./.github/actions/godot-cache-save
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true
@@ -264,7 +264,7 @@ jobs:
           ./misc/scripts/validate_extension_api.sh "${{ matrix.bin }}"
 
       - name: Test GDExtension compatibility – load methods
-        uses: ./.github/actions/rustydot-compat-test
+        uses: ./.github/actions/godot-compat-test
         if: matrix.api-compat
         with:
           bin: ${{ matrix.bin }}
@@ -272,21 +272,21 @@ jobs:
 
       # Download and run the test project
       - name: Test rustydot project
-        uses: ./.github/actions/rustydot-project-test
+        uses: ./.github/actions/godot-project-test
         if: matrix.proj-test
         with:
           bin: ${{ matrix.bin }}
 
       # Test project export
       - name: Test project export
-        uses: ./.github/actions/rustydot-project-export
+        uses: ./.github/actions/godot-project-export
         if: matrix.proj-export
         with:
           bin: ${{ matrix.bin }}
 
       # Test the project converter
       - name: Test project converter
-        uses: ./.github/actions/rustydot-converter-test
+        uses: ./.github/actions/godot-converter-test
         if: matrix.proj-conv
         with:
           bin: ${{ matrix.bin }}

@@ -24,11 +24,11 @@ jobs:
           submodules: recursive
 
       - name: Restore rustydot build cache
-        uses: ./.github/actions/rustydot-cache-restore
+        uses: ./.github/actions/godot-cache-restore
         continue-on-error: true
 
       - name: Setup Python and SCons
-        uses: ./.github/actions/rustydot-deps
+        uses: ./.github/actions/godot-deps
 
       - name: Download pre-built AccessKit
         shell: sh
@@ -42,14 +42,14 @@ jobs:
           fi
 
       - name: Compilation (arm64)
-        uses: ./.github/actions/rustydot-build
+        uses: ./.github/actions/godot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
           platform: ios
           target: template_release
 
       - name: Save rustydot build cache
-        uses: ./.github/actions/rustydot-cache-save
+        uses: ./.github/actions/godot-cache-save
         continue-on-error: true
 
       - name: Upload artifact

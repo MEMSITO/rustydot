@@ -89,21 +89,26 @@ TEST_CASE("[PCKPacker] Pack a PCK file with some files and directories") {
 			"Starting a PCK file should return an OK error code.");
 
 	const String base_dir = OS::get_singleton()->get_executable_path().get_base_dir();
+	const String version_path = base_dir.path_join("../version.py");
+	const String icon_png_path = base_dir.path_join("../misc/logo/icon.png");
+	const String icon_svg_path = base_dir.path_join("../misc/logo/icon.svg");
+	const String logo_path = base_dir.path_join("../misc/logo/logo.png");
+	const Vector<uint8_t> buffer = String("Hello world!").to_utf8_buffer();
 
 	CHECK_MESSAGE(
-			pck_packer.add_file("version.py", base_dir.path_join("../version.py"), "version.py") == OK,
+			pck_packer.add_file("version.py", version_path) == OK,
 			"Adding a file to the PCK should return an OK error code.");
 	CHECK_MESSAGE(
-			pck_packer.add_file("some/directories with spaces/to/create/icon.png", base_dir.path_join("../misc/logo/icon.png")) == OK,
+			pck_packer.add_file("some/directories with spaces/to/create/icon.png", icon_png_path) == OK,
 			"Adding a file to a new subdirectory in the PCK should return an OK error code.");
 	CHECK_MESSAGE(
-			pck_packer.add_file("some/directories with spaces/to/create/icon.svg", base_dir.path_join("../misc/logo/icon.svg")) == OK,
+			pck_packer.add_file("some/directories with spaces/to/create/icon.svg", icon_svg_path) == OK,
 			"Adding a file to an existing subdirectory in the PCK should return an OK error code.");
 	CHECK_MESSAGE(
-			pck_packer.add_file("some/directories with spaces/to/create/icon.png", base_dir.path_join("../misc/logo/logo.png")) == OK,
+			pck_packer.add_file("some/directories with spaces/to/create/icon.png", logo_path) == OK,
 			"Overriding a non-flushed file to an existing subdirectory in the PCK should return an OK error code.");
 	CHECK_MESSAGE(
-			pck_packer.add_file_from_buffer("buffer/new.txt", String("Hello world!").to_utf8_buffer()) == OK,
+			pck_packer.add_file_from_buffer("buffer/new.txt", buffer) == OK,
 			"Adding a file from a buffer to the PCK in a new subdirectory should return an OK error code.");
 	CHECK_MESSAGE(
 			pck_packer.flush() == OK,
@@ -111,14 +116,17 @@ TEST_CASE("[PCKPacker] Pack a PCK file with some files and directories") {
 
 	Error err;
 	Ref<FileAccess> f = FileAccess::open(output_pck_path, FileAccess::READ, &err);
-	CHECK_MESSAGE(
+	REQUIRE_MESSAGE(
 			err == OK,
 			"The generated non-empty PCK file should be opened successfully.");
+	// Adding an override appends a new payload before the directory is flushed.
+	const uint64_t payload_size = FileAccess::get_size(version_path) + FileAccess::get_size(icon_png_path) +
+			FileAccess::get_size(icon_svg_path) + FileAccess::get_size(logo_path) + buffer.size();
 	CHECK_MESSAGE(
-			f->get_length() >= 18000,
+			f->get_length() >= payload_size,
 			"The generated non-empty PCK file should be large enough to actually hold the contents specified above.");
 	CHECK_MESSAGE(
-			f->get_length() <= 27000,
+			f->get_length() <= payload_size + 1024,
 			"The generated non-empty PCK file shouldn't be too large.");
 }
 
