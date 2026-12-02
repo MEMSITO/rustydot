@@ -156,19 +156,19 @@ public:
 
 namespace MonoBind {
 
-class GodotSharp : public Object {
-	GDCLASS(GodotSharp, Object);
+class RustydotSharp : public Object {
+	GDCLASS(RustydotSharp, Object);
 
 protected:
-	static GodotSharp *singleton;
+	static RustydotSharp *singleton;
 
 public:
-	static GodotSharp *get_singleton() { return singleton; }
+	static RustydotSharp *get_singleton() { return singleton; }
 
 	void reload_assemblies();
 
-	GodotSharp();
-	~GodotSharp();
+	RustydotSharp();
+	~RustydotSharp();
 };
 
 } // namespace MonoBind

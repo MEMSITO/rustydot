@@ -32,7 +32,7 @@
 
 #include "webmidi_driver.h"
 
-#include "godot_midi.h"
+#include "rustydot_midi.h"
 
 #ifdef PROXY_TO_PTHREAD_ENABLED
 #include "core/object/callable_mp.h"

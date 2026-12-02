@@ -34,7 +34,7 @@
 
 #ifdef DEBUG_ENABLED
 
-#include "../godotsharp_defs.h"
+#include "../rustydotsharp_defs.h"
 #include "../utils/naming_utils.h"
 #include "../utils/path_utils.h"
 #include "../utils/string_utils.h"
@@ -2090,7 +2090,7 @@ Error BindingsGenerator::generate_cs_api(const String &p_output_dir) {
 
 	Error proj_err;
 
-	// Generate GodotSharp source files
+	// Generate RustydotSharp source files
 
 	String core_proj_dir = output_dir.path_join(CORE_API_ASSEMBLY_NAME);
 
@@ -2100,7 +2100,7 @@ Error BindingsGenerator::generate_cs_api(const String &p_output_dir) {
 		return proj_err;
 	}
 
-	// Generate GodotSharpEditor source files
+	// Generate RustydotSharpEditor source files
 
 	String editor_proj_dir = output_dir.path_join(EDITOR_API_ASSEMBLY_NAME);
 
@@ -2338,7 +2338,7 @@ Error BindingsGenerator::_generate_cs_type(const TypeInterface &itype, const Str
 
 	if (!itype.is_singleton) {
 		// IMPORTANT: We also generate the static fields for GodotObject instead of declaring
-		// them manually in the `GodotObject.base.cs` partial class declaration, because they're
+		// them manually in the `RustydotObject.base.cs` partial class declaration, because they're
 		// required by other static fields in this generated partial class declaration.
 		// Static fields are initialized in order of declaration, but when they're in different
 		// partial class declarations then it becomes harder to tell (Rider warns about this).

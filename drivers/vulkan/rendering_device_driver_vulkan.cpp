@@ -41,7 +41,7 @@
 #include <thirdparty/misc/smolv.h>
 
 #if defined(SWAPPY_FRAME_PACING_ENABLED)
-#include "platform/android/java_godot_wrapper.h"
+#include "platform/android/java_rustydot_wrapper.h"
 #include "platform/android/os_android.h"
 #include "platform/android/thread_jandroid.h"
 

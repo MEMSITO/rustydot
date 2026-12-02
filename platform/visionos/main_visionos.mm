@@ -33,8 +33,8 @@
 #import "os_visionos.h"
 
 #include "core/profiling/profiling.h"
-#import "drivers/apple_embedded/godot_app_delegate_apple_embedded.h"
 #import "drivers/apple_embedded/main_utilities.h"
+#import "drivers/apple_embedded/rustydot_app_delegate_apple_embedded.h"
 #include "main/main.h"
 
 #import <UIKit/UIKit.h>

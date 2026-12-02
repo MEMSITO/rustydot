@@ -32,7 +32,7 @@
 
 #pragma once
 
-#include "godot_js.h"
+#include "rustydot_js.h"
 
 #include "core/debugger/remote_debugger_peer.h"
 

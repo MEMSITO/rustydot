@@ -34,9 +34,9 @@
 
 #import "device_metrics.h"
 
-#import "drivers/apple_embedded/godot_app_delegate_service_apple_embedded.h"
-#import "drivers/apple_embedded/godot_view_apple_embedded.h"
-#import "drivers/apple_embedded/godot_view_controller.h"
+#import "drivers/apple_embedded/rustydot_app_delegate_service_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_view_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_view_controller.h"
 
 #import <UIKit/UIKit.h>
 #import <sys/utsname.h>

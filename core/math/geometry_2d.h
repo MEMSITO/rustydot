@@ -44,7 +44,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// C ABI implemented by godot_math. Required inputs are borrowed; outputs stay caller-owned.
+// C ABI implemented by rustydot_math. Required inputs are borrowed; outputs stay caller-owned.
 extern "C" {
 bool godot_geometry_2d_make_atlas(const Vector2i *sizes, size_t len, Vector2i *positions, Vector2i *size);
 size_t godot_geometry_2d_convex_hull(const Vector2 *points, size_t len, Vector2 *out, size_t capacity);

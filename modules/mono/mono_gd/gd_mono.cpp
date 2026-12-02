@@ -33,7 +33,7 @@
 #include "gd_mono.h"
 
 #include "../glue/runtime_interop.h"
-#include "../godotsharp_dirs.h"
+#include "../rustydotsharp_dirs.h"
 #include "../thirdparty/coreclr_delegates.h"
 #include "../thirdparty/hostfxr.h"
 #include "../utils/path_utils.h"
@@ -435,10 +435,10 @@ godot_plugins_initialize_fn initialize_hostfxr_and_godot_plugins(bool &r_runtime
 	godot_plugins_initialize_fn godot_plugins_initialize = nullptr;
 
 	HostFxrCharString godot_plugins_path = str_to_hostfxr(
-			GodotSharpDirs::get_api_assemblies_dir().path_join("GodotPlugins.dll"));
+			GodotSharpDirs::get_api_assemblies_dir().path_join("RustydotPlugins.dll"));
 
 	HostFxrCharString config_path = str_to_hostfxr(
-			GodotSharpDirs::get_api_assemblies_dir().path_join("GodotPlugins.runtimeconfig.json"));
+			GodotSharpDirs::get_api_assemblies_dir().path_join("RustydotPlugins.runtimeconfig.json"));
 
 	load_assembly_and_get_function_pointer_fn load_assembly_and_get_function_pointer =
 			initialize_hostfxr_for_config(get_data(config_path));
@@ -454,12 +454,12 @@ godot_plugins_initialize_fn initialize_hostfxr_and_godot_plugins(bool &r_runtime
 	print_verbose(".NET: hostfxr initialized");
 
 	int rc = load_assembly_and_get_function_pointer(get_data(godot_plugins_path),
-			HOSTFXR_STR("GodotPlugins.Main, GodotPlugins"),
+			HOSTFXR_STR("RustydotPlugins.Main, RustydotPlugins"),
 			HOSTFXR_STR("InitializeFromEngine"),
 			UNMANAGEDCALLERSONLY_METHOD,
 			nullptr,
 			(void **)&godot_plugins_initialize);
-	ERR_FAIL_COND_V_MSG(rc != 0, nullptr, ".NET: Failed to get GodotPlugins initialization function pointer");
+	ERR_FAIL_COND_V_MSG(rc != 0, nullptr, ".NET: Failed to get RustydotPlugins initialization function pointer");
 
 	return godot_plugins_initialize;
 }
@@ -481,12 +481,12 @@ godot_plugins_initialize_fn initialize_hostfxr_and_godot_plugins(bool &r_runtime
 	print_verbose(".NET: hostfxr initialized");
 
 	int rc = load_assembly_and_get_function_pointer(get_data(assembly_path),
-			get_data(str_to_hostfxr("GodotPlugins.Game.Main, " + assembly_name)),
+			get_data(str_to_hostfxr("RustydotPlugins.Game.Main, " + assembly_name)),
 			HOSTFXR_STR("InitializeFromGameProject"),
 			UNMANAGEDCALLERSONLY_METHOD,
 			nullptr,
 			(void **)&godot_plugins_initialize);
-	ERR_FAIL_COND_V_MSG(rc != 0, nullptr, ".NET: Failed to get GodotPlugins initialization function pointer");
+	ERR_FAIL_COND_V_MSG(rc != 0, nullptr, ".NET: Failed to get RustydotPlugins initialization function pointer");
 
 	return godot_plugins_initialize;
 }
@@ -601,10 +601,10 @@ godot_plugins_initialize_fn initialize_coreclr_and_godot_plugins(bool &r_runtime
 
 	coreclr_create_delegate(coreclr_handle, domain_id,
 			assembly_name.utf8().get_data(),
-			"GodotPlugins.Game.Main",
+			"RustydotPlugins.Game.Main",
 			"InitializeFromGameProject",
 			(void **)&godot_plugins_initialize);
-	ERR_FAIL_NULL_V_MSG(godot_plugins_initialize, nullptr, ".NET: Failed to get GodotPlugins initialization function pointer");
+	ERR_FAIL_NULL_V_MSG(godot_plugins_initialize, nullptr, ".NET: Failed to get RustydotPlugins initialization function pointer");
 
 	return godot_plugins_initialize;
 }
@@ -697,18 +697,18 @@ void GDMono::initialize() {
 			Engine::get_singleton()->is_editor_hint(),
 			&plugin_callbacks_res, &managed_callbacks,
 			interop_funcs, interop_funcs_size);
-	ERR_FAIL_COND_MSG(!init_ok, ".NET: GodotPlugins initialization failed");
+	ERR_FAIL_COND_MSG(!init_ok, ".NET: RustydotPlugins initialization failed");
 
 	plugin_callbacks = plugin_callbacks_res;
 #else
 	bool init_ok = godot_plugins_initialize(godot_dll_handle, &managed_callbacks,
 			interop_funcs, interop_funcs_size);
-	ERR_FAIL_COND_MSG(!init_ok, ".NET: GodotPlugins initialization failed");
+	ERR_FAIL_COND_MSG(!init_ok, ".NET: RustydotPlugins initialization failed");
 #endif
 
 	GDMonoCache::update_godot_api_cache(managed_callbacks);
 
-	print_verbose(".NET: GodotPlugins initialized");
+	print_verbose(".NET: RustydotPlugins initialized");
 
 	_on_core_api_assembly_loaded();
 
@@ -856,9 +856,9 @@ GDMono::~GDMono() {
 
 namespace MonoBind {
 
-GodotSharp *GodotSharp::singleton = nullptr;
+RustydotSharp *RustydotSharp::singleton = nullptr;
 
-void GodotSharp::reload_assemblies() {
+void RustydotSharp::reload_assemblies() {
 #ifdef GD_MONO_HOT_RELOAD
 	CRASH_COND(CSharpLanguage::get_singleton() == nullptr);
 	// This method may be called more than once with `call_deferred`, so we need to check
@@ -869,11 +869,11 @@ void GodotSharp::reload_assemblies() {
 #endif
 }
 
-GodotSharp::GodotSharp() {
+RustydotSharp::RustydotSharp() {
 	singleton = this;
 }
 
-GodotSharp::~GodotSharp() {
+RustydotSharp::~RustydotSharp() {
 	singleton = nullptr;
 }
 

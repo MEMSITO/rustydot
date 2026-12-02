@@ -43,9 +43,9 @@
 #include "core/profiling/profiling.h"
 #import "drivers/apple/os_log_logger.h"
 #import "drivers/apple_embedded/display_server_apple_embedded.h"
-#import "drivers/apple_embedded/godot_app_delegate_service_apple_embedded.h"
-#import "drivers/apple_embedded/godot_view_apple_embedded.h"
-#import "drivers/apple_embedded/godot_view_controller.h"
+#import "drivers/apple_embedded/rustydot_app_delegate_service_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_view_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_view_controller.h"
 #ifdef SDL_ENABLED
 #include "drivers/sdl/joypad_sdl.h"
 #endif
@@ -69,7 +69,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 
 #if defined(VULKAN_ENABLED)
-#include <drivers/vulkan/godot_vulkan.h>
+#include <drivers/vulkan/rustydot_vulkan.h>
 #endif // VULKAN_ENABLED
 #endif
 

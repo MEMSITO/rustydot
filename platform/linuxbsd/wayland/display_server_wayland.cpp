@@ -106,7 +106,7 @@ String DisplayServerWayland::_get_app_id_from_context(DisplayServerEnums::Contex
 			if (config_name.length() != 0) {
 				app_id = config_name;
 			} else {
-				app_id = "org.godotengine.Godot";
+				app_id = "org.rustydotengine.Rustydot";
 			}
 		}
 	}

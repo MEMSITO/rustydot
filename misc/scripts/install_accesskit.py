@@ -50,7 +50,7 @@ os.remove(ac_archive)
 os.rename(os.path.join(deps_folder, "accesskit-c-" + ac_version), ac_folder)
 
 # Keep the matching C bindings source alongside the SDK headers. Rustydot
-# builds it with godot_math in one Cargo staticlib, rather than linking the
+# builds it with rustydot_math in one Cargo staticlib, rather than linking the
 # SDK's independent Rust runtime.
 with tempfile.TemporaryDirectory(dir=deps_folder) as temp_dir:
     source_archive = os.path.join(temp_dir, "accesskit-source.zip")

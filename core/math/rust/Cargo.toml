@@ -1,10 +1,10 @@
 [package]
-name = "godot_math"
+name = "rustydot_math"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "godot_math"
+name = "rustydot_math"
 crate-type = ["staticlib", "rlib"]
 
 [features]

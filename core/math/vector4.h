@@ -41,7 +41,7 @@ class String;
 struct Vector4;
 struct Vector4i;
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 // Pointers are used for all Vector4 arguments/results to avoid
 // platform-specific aggregate passing conventions at the C++/Rust boundary.
 extern "C" {

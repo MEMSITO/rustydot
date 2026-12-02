@@ -1584,7 +1584,7 @@ void godotsharp_initialize_marshaling_information(size_t *r_ref_count_offset, si
 #endif
 
 // The order in this array must match the declaration order of
-// the methods in 'GodotSharp/Core/NativeInterop/NativeFuncs.cs'.
+// the methods in 'RustydotSharp/Core/NativeInterop/NativeFuncs.cs'.
 static const void *unmanaged_callbacks[]{
 	(void *)godotsharp_dotnet_module_is_initialized,
 	(void *)godotsharp_initialize_marshaling_information,

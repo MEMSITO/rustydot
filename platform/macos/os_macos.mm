@@ -34,8 +34,8 @@
 
 #import "dir_access_macos.h"
 #import "display_server_macos.h"
-#import "godot_application.h"
-#import "godot_application_delegate.h"
+#import "rustydot_application.h"
+#import "rustydot_application_delegate.h"
 
 #ifdef TOOLS_ENABLED
 #import "display_server_macos_embedded.h"

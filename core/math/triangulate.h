@@ -42,7 +42,7 @@
 https://www.flipcode.com/archives/Efficient_Polygon_Triangulation.shtml
 */
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 extern "C" {
 real_t godot_triangulate_get_area(const Vector2 *p_contour, size_t p_len);
 bool godot_triangulate_is_inside_triangle(real_t p_ax, real_t p_ay, real_t p_bx, real_t p_by, real_t p_cx, real_t p_cy, real_t p_px, real_t p_py, bool p_include_edges);

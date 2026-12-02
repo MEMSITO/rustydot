@@ -43,7 +43,7 @@ class Vector;
 
 class RandomPCG;
 
-// C ABI implemented by the Rust godot_math crate (see random_pcg.rs).
+// C ABI implemented by the Rust rustydot_math crate (see random_pcg.rs).
 // The RandomPCG object itself is passed by pointer and mutated in place, so its
 // memory layout must match the Rust `RandomPcg` struct. This is checked by
 // static_asserts in random_pcg_binds.cpp.

@@ -32,7 +32,7 @@
 
 #include "scene_cache.h"
 
-#include "godot_lsp.h"
+#include "rustydot_lsp.h"
 
 #include "core/io/resource_loader.h"
 #include "editor/file_system/editor_file_system.h"

@@ -32,7 +32,7 @@
 
 #pragma once
 
-#include "godot_js.h"
+#include "rustydot_js.h"
 
 #include "core/os/midi_driver.h"
 

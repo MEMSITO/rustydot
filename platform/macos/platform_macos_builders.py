@@ -44,7 +44,7 @@ def generate_bundle(target, source, env):
         if target_bin != "":
             shutil.copy(target_bin, app_dir + "/Contents/MacOS/Godot")
         if "mono" in env.module_version_string:
-            shutil.copytree(env.Dir("#bin/GodotSharp").abspath, app_dir + "/Contents/Resources/GodotSharp")
+            shutil.copytree(env.Dir("#bin/RustydotSharp").abspath, app_dir + "/Contents/Resources/RustydotSharp")
         version = get_version_info("", True)
         with open(env.Dir("#misc/dist/macos").abspath + "/editor_info_plist.template", "rt", encoding="utf-8") as fin:
             with open(app_dir + "/Contents/Info.plist", "wt", encoding="utf-8", newline="\n") as fout:
@@ -52,7 +52,9 @@ def generate_bundle(target, source, env):
                     line = line.replace("$version", "{major}.{minor}.{patch}.{status}.{build}".format(**version))
                     line = line.replace("$short_version", "{major}.{minor}.{patch}".format(**version))
                     if version["build"] != "official" and version["build"] != "steam":
-                        line = line.replace("org.godotengine.godot", "org.godotengine.godot." + version["build"])
+                        line = line.replace(
+                            "org.rustydotengine.rustydot", "org.rustydotengine.rustydot." + version["build"]
+                        )
                     fout.write(line)
 
         # Sign .app bundle.

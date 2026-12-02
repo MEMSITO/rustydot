@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "godot_math"
+name = "rustydot_math"
 version = "0.1.0"

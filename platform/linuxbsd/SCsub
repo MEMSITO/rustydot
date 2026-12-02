@@ -14,9 +14,9 @@ common_linuxbsd = [
 ]
 
 if env["library_type"] == "executable":
-    common_linuxbsd += ["godot_linuxbsd.cpp"]
+    common_linuxbsd += ["rustydot_linuxbsd.cpp"]
 else:
-    common_linuxbsd += ["libgodot_linuxbsd.cpp"]
+    common_linuxbsd += ["librustydot_linuxbsd.cpp"]
 
 if env["use_sowrap"]:
     common_linuxbsd.append("xkbcommon-so_wrap.c")

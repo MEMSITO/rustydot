@@ -33,9 +33,9 @@ if env["angle"]:
     common_win += ["gl_manager_windows_angle.cpp"]
 
 if env["library_type"] == "executable":
-    common_win += ["godot_windows.cpp"]
+    common_win += ["rustydot_windows.cpp"]
 else:
-    common_win += ["libgodot_windows.cpp"]
+    common_win += ["librustydot_windows.cpp"]
 
 if env.msvc:
     common_win += ["crash_handler_windows_seh.cpp"]
@@ -75,10 +75,10 @@ def arrange_program_clean(prog):
 
 env["BUILDERS"]["RES"].emitter = redirect_emitter
 if env.editor_build:
-    res_file = "godot_res.rc"
+    res_file = "rustydot_res.rc"
     res_target = "godot_res" + env["OBJSUFFIX"]
 else:
-    res_file = "godot_res_template.rc"
+    res_file = "rustydot_res_template.rc"
     res_target = "godot_res_template" + env["OBJSUFFIX"]
 res_obj = env.RES(res_target, res_file)
 env.Depends(res_obj, "#core/version_generated.gen.h")
@@ -95,17 +95,17 @@ else:
     prog = env.add_program("#bin/rustydot", sources, PROGSUFFIX=env["PROGSUFFIX"])
 arrange_program_clean(prog)
 
-env.Depends(prog, "godot.manifest")
+env.Depends(prog, "rustydot.manifest")
 if env.msvc:
-    env.Depends(prog, "godot.natvis")
+    env.Depends(prog, "rustydot.natvis")
 
 # Build console wrapper app.
 if env["windows_subsystem"] == "gui":
     if env.editor_build:
-        res_wrap_file = "godot_res_wrap.rc"
+        res_wrap_file = "rustydot_res_wrap.rc"
         res_wrap_target = "godot_res_wrap" + env["OBJSUFFIX"]
     else:
-        res_wrap_file = "godot_res_wrap_template.rc"
+        res_wrap_file = "rustydot_res_wrap_template.rc"
         res_wrap_target = "godot_res_wrap_template" + env["OBJSUFFIX"]
     res_wrap_obj = env_wrap.RES(res_wrap_target, res_wrap_file)
     env_wrap.Depends(res_wrap_obj, "#core/version_generated.gen.h")

@@ -1,9 +1,9 @@
 name: Rustydot Math
 on:
   push:
-    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
+    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
   pull_request:
-    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
+    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
         run: |
           args=()
           if [[ '${{ matrix.precision }}' == double ]]; then args+=(-DRUSTYDOT_DOUBLE_PRECISION); fi
-          g++ -std=c++17 "${args[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/libgodot_math.a" -lpthread -ldl -lm -lrt -lutil -o "$RUNNER_TEMP/abi_smoke"
+          g++ -std=c++17 "${args[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/librustydot_math.a" -lpthread -ldl -lm -lrt -lutil -o "$RUNNER_TEMP/abi_smoke"
           "$RUNNER_TEMP/abi_smoke"
       - name: C ABI smoke test (macOS)
         if: runner.os == 'macOS'
@@ -55,7 +55,7 @@ jobs:
           native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tail -n 1)
           test -n "$native_libs"
           read -r -a libs <<< "$native_libs"
-          clang++ -std=c++17 -Werror=return-type-c-linkage "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/libgodot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke"
+          clang++ -std=c++17 -Werror=return-type-c-linkage "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/librustydot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke"
           "$RUNNER_TEMP/abi_smoke"
       - name: C ABI smoke test (Windows MSVC)
         if: runner.os == 'Windows'
@@ -88,7 +88,7 @@ jobs:
           $match = $output | ForEach-Object { "$_" } | Select-String 'native-static-libs: (.+)$' | Select-Object -Last 1
           if (-not $match) { throw 'Rust native-static-libs not reported' }
           $libs = $match.Matches[0].Groups[1].Value.Trim() -split '\s+'
-          $rustLib = Join-Path $env:CARGO_TARGET_DIR 'release\godot_math.lib'
+          $rustLib = Join-Path $env:CARGO_TARGET_DIR 'release\rustydot_math.lib'
           $exe = Join-Path $env:RUNNER_TEMP 'abi_smoke.exe'
           & cl.exe /nologo /std:c++17 /EHsc /MD @defines tests/abi_smoke.cpp $rustLib @libs "/Fe:$exe"
           if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke compilation/link failed' }
@@ -126,7 +126,7 @@ jobs:
           native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tr -d '\r' | tail -n 1)
           test -n "$native_libs"
           read -r -a libs <<< "$native_libs"
-          g++ -std=c++17 "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/$triple/release/libgodot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke.exe"
+          g++ -std=c++17 "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/$triple/release/librustydot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke.exe"
           "$RUNNER_TEMP/abi_smoke.exe"
   engine-tests:
     runs-on: ubuntu-24.04
@@ -140,7 +140,7 @@ jobs:
         with:
           submodules: recursive
       - run: rustup toolchain install stable --profile minimal
-      - uses: ./.github/actions/godot-deps
+      - uses: ./.github/actions/rustydot-deps
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -208,7 +208,7 @@ jobs:
           native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/accesskit-native-libs.log" | tr -d '\r' | tail -n 1)
           test -n "$native_libs"
           read -r -a libs <<< "$native_libs"
-          "$compiler" -std=c++17 "${defines[@]}" -Itarget/accesskit-ci-source/include tests/abi_smoke.cpp "target/accesskit-ci-build/$triple/release/libgodot_math_accesskit.a" "${libs[@]}" -o "$exe"
+          "$compiler" -std=c++17 "${defines[@]}" -Itarget/accesskit-ci-source/include tests/abi_smoke.cpp "target/accesskit-ci-build/$triple/release/librustydot_math_accesskit.a" "${libs[@]}" -o "$exe"
           "$exe"
   cross-check:
     runs-on: ubuntu-latest

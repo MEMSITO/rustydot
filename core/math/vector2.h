@@ -220,7 +220,7 @@ struct [[nodiscard]] Vector2 {
 			x(p_x), y(p_y) {}
 };
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 extern "C" {
 real_t godot_vector2_angle(const Vector2 *v);
 void godot_vector2_from_angle(real_t a, Vector2 *out);

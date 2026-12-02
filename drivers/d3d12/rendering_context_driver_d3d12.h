@@ -36,7 +36,7 @@
 #include "servers/display/display_server_enums.h"
 #include "servers/rendering/rendering_context_driver.h"
 
-#include <drivers/d3d12/godot_d3dx12.h>
+#include <drivers/d3d12/rustydot_d3dx12.h>
 
 #ifdef DCOMP_ENABLED
 #include <dcomp.h>

@@ -43,7 +43,7 @@ class String;
 
 struct Transform2D;
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 extern "C" {
 void godot_transform_2d_invert(Transform2D *self);
 void godot_transform_2d_affine_invert(Transform2D *self);

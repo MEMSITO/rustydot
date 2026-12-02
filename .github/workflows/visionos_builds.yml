@@ -24,21 +24,21 @@ jobs:
           submodules: recursive
 
       - name: Restore rustydot build cache
-        uses: ./.github/actions/godot-cache-restore
+        uses: ./.github/actions/rustydot-cache-restore
         continue-on-error: true
 
       - name: Setup Python and SCons
-        uses: ./.github/actions/godot-deps
+        uses: ./.github/actions/rustydot-deps
 
       - name: Compilation (arm64)
-        uses: ./.github/actions/godot-build
+        uses: ./.github/actions/rustydot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }}
           platform: visionos
           target: template_release
 
       - name: Save rustydot build cache
-        uses: ./.github/actions/godot-cache-save
+        uses: ./.github/actions/rustydot-cache-save
         continue-on-error: true
 
       - name: Upload artifact

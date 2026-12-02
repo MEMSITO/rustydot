@@ -45,7 +45,7 @@ checksum = "example"
 MATH_LOCK = """version = 4
 
 [[package]]
-name = "godot_math"
+name = "rustydot_math"
 version = "0.1.0"
 """
 
@@ -65,12 +65,12 @@ class CombinedAccessKitTests(unittest.TestCase):
             manifest = combined.prepare_combined_source(source, math, generated)
             text = manifest.read_text()
             self.assertIn('crate-type = ["staticlib"]', text)
-            self.assertIn('name = "godot_math_accesskit"', text)
-            self.assertIn('double_precision = ["godot_math/double_precision"]', text)
-            self.assertIn("godot_math = { path = ", text)
-            self.assertIn("pub extern crate godot_math;", (generated / "src/lib.rs").read_text())
-            self.assertIn('"godot_math",', (generated / "Cargo.lock").read_text())
-            self.assertIn('name = "godot_math"\nversion = "0.1.0"', (generated / "Cargo.lock").read_text())
+            self.assertIn('name = "rustydot_math_accesskit"', text)
+            self.assertIn('double_precision = ["rustydot_math/double_precision"]', text)
+            self.assertIn("rustydot_math = { path = ", text)
+            self.assertIn("pub extern crate rustydot_math;", (generated / "src/lib.rs").read_text())
+            self.assertIn('"rustydot_math",', (generated / "Cargo.lock").read_text())
+            self.assertIn('name = "rustydot_math"\nversion = "0.1.0"', (generated / "Cargo.lock").read_text())
             self.assertIn('checksum = "example"', (generated / "Cargo.lock").read_text())
             self.assertEqual((source / "Cargo.toml").read_text(), MANIFEST)
             self.assertEqual((source / "Cargo.lock").read_text(), LOCK)
@@ -81,8 +81,8 @@ class CombinedAccessKitTests(unittest.TestCase):
             combined.combined_lock(LOCK, MATH_LOCK + '\n[[package]]\nname = "other"\nversion = "1.0.0"\n')
 
     def test_library_filename(self):
-        self.assertEqual(combined.library_filename("x86_64-pc-windows-msvc"), "godot_math_accesskit.lib")
-        self.assertEqual(combined.library_filename("x86_64-pc-windows-gnu"), "libgodot_math_accesskit.a")
+        self.assertEqual(combined.library_filename("x86_64-pc-windows-msvc"), "rustydot_math_accesskit.lib")
+        self.assertEqual(combined.library_filename("x86_64-pc-windows-gnu"), "librustydot_math_accesskit.a")
 
 
 if __name__ == "__main__":

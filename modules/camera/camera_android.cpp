@@ -35,7 +35,7 @@
 #include "core/os/os.h"
 
 #include "platform/android/display_server_android.h"
-#include "platform/android/java_godot_io_wrapper.h"
+#include "platform/android/java_rustydot_io_wrapper.h"
 #include "platform/android/os_android.h"
 
 // Scope guard to ensure AImage instances are always deleted.

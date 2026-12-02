@@ -34,52 +34,52 @@
 
 use super::*;
 
-#[no_mangle] pub extern "C" fn godot_math_step_decimals(step: f64) -> i32 { step_decimals(step) }
+#[no_mangle] pub extern "C" fn rustydot_math_step_decimals(step: f64) -> i32 { step_decimals(step) }
 
-#[no_mangle] pub extern "C" fn godot_math_range_step_decimals(step: f64) -> i32 { range_step_decimals(step) }
+#[no_mangle] pub extern "C" fn rustydot_math_range_step_decimals(step: f64) -> i32 { range_step_decimals(step) }
 
-#[no_mangle] pub extern "C" fn godot_math_ease(x: f64, c: f64) -> f64 { ease(x, c) }
+#[no_mangle] pub extern "C" fn rustydot_math_ease(x: f64, c: f64) -> f64 { ease(x, c) }
 
-#[no_mangle] pub extern "C" fn godot_math_snapped(value: f64, step: f64) -> f64 { snapped(value, step) }
+#[no_mangle] pub extern "C" fn rustydot_math_snapped(value: f64, step: f64) -> f64 { snapped(value, step) }
 
-#[no_mangle] pub extern "C" fn godot_math_larger_prime(val: u32) -> u32 { larger_prime(val) }
+#[no_mangle] pub extern "C" fn rustydot_math_larger_prime(val: u32) -> u32 { larger_prime(val) }
 
 #[no_mangle]
-pub extern "C" fn godot_math_angle_difference_f32(from: f32, to: f32) -> f32 {
+pub extern "C" fn rustydot_math_angle_difference_f32(from: f32, to: f32) -> f32 {
     f32_math::angle_difference(from, to)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_lerp_angle_f32(from: f32, to: f32, weight: f32) -> f32 {
+pub extern "C" fn rustydot_math_lerp_angle_f32(from: f32, to: f32, weight: f32) -> f32 {
     f32_math::lerp_angle(from, to, weight)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_cubic_interpolate_angle_f32(from: f32, to: f32, pre: f32, post: f32, weight: f32) -> f32 {
+pub extern "C" fn rustydot_math_cubic_interpolate_angle_f32(from: f32, to: f32, pre: f32, post: f32, weight: f32) -> f32 {
     f32_math::cubic_interpolate_angle(from, to, pre, post, weight)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_cubic_interpolate_angle_in_time_f32(from: f32, to: f32, pre: f32, post: f32, weight: f32, to_t: f32, pre_t: f32, post_t: f32) -> f32 {
+pub extern "C" fn rustydot_math_cubic_interpolate_angle_in_time_f32(from: f32, to: f32, pre: f32, post: f32, weight: f32, to_t: f32, pre_t: f32, post_t: f32) -> f32 {
     f32_math::cubic_interpolate_angle_in_time(from, to, pre, post, weight, to_t, pre_t, post_t)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_angle_difference_f64(from: f64, to: f64) -> f64 {
+pub extern "C" fn rustydot_math_angle_difference_f64(from: f64, to: f64) -> f64 {
     f64_math::angle_difference(from, to)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_lerp_angle_f64(from: f64, to: f64, weight: f64) -> f64 {
+pub extern "C" fn rustydot_math_lerp_angle_f64(from: f64, to: f64, weight: f64) -> f64 {
     f64_math::lerp_angle(from, to, weight)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_cubic_interpolate_angle_f64(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
+pub extern "C" fn rustydot_math_cubic_interpolate_angle_f64(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
     f64_math::cubic_interpolate_angle(from, to, pre, post, weight)
 }
 
 #[no_mangle]
-pub extern "C" fn godot_math_cubic_interpolate_angle_in_time_f64(from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64) -> f64 {
+pub extern "C" fn rustydot_math_cubic_interpolate_angle_in_time_f64(from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64) -> f64 {
     f64_math::cubic_interpolate_angle_in_time(from, to, pre, post, weight, to_t, pre_t, post_t)
 }

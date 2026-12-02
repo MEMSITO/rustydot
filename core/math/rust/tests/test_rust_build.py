@@ -50,14 +50,30 @@ class RustBuildTests(unittest.TestCase):
                 "target": "editor",
             }
             target, library = build.cargo_paths(tmp, config)
-            self.assertEqual(library.name, "libgodot_math.a")
+            self.assertEqual(library.name, "librustydot_math.a")
             self.assertIn("--target", build.cargo_command("cargo", tmp, target, config))
             double = dict(config, precision="double")
             self.assertNotEqual(target, build.cargo_paths(tmp, double)[0])
             self.assertIn("double_precision", build.cargo_command("cargo", tmp, target, double))
             self.assertNotEqual(target, build.cargo_paths(tmp, dict(config, profile="dev"))[0])
-            self.assertEqual(build.library_filename("x86_64-pc-windows-msvc"), "godot_math.lib")
-            self.assertEqual(build.library_filename("x86_64-pc-windows-gnu"), "libgodot_math.a")
+            self.assertEqual(build.library_filename("x86_64-pc-windows-msvc"), "rustydot_math.lib")
+            self.assertEqual(build.library_filename("x86_64-pc-windows-gnu"), "librustydot_math.a")
+
+    def test_threaded_web_builds_std_with_atomics(self):
+        triple = "wasm32-unknown-emscripten"
+        flags = {"CARGO_ENCODED_RUSTFLAGS": "-Copt-level=2"}
+        env = build.cargo_environment(flags, triple=triple, threaded_web=True)
+        self.assertEqual(env["RUSTUP_TOOLCHAIN"], "nightly")
+        self.assertEqual(
+            env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"),
+            ["-Copt-level=2", "-Ctarget-feature=+atomics,+bulk-memory"],
+        )
+        self.assertEqual(build.cargo_environment(flags, triple=triple), flags)
+
+        config = {"triple": triple, "profile": "release", "precision": "single"}
+        self.assertNotIn("-Z", build.cargo_command("cargo", ".", "target", config))
+        config["threaded_web"] = True
+        self.assertIn("build-std=std,panic_abort", build.cargo_command("cargo", ".", "target", config))
 
     def test_recursive_sources(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -510,7 +510,7 @@ void ExportTemplateManager::_initialize_template_data() {
 		TemplateInfo info;
 		info.name = TTR("ICU Data");
 		info.description = TTRC("Line breaking dictionaries for TextServer, used by certain languages.");
-		info.file_list = { "icudt_godot.dat" };
+		info.file_list = { "icudt_rustydot.dat" };
 		template_data[TemplateID::ICU_DATA] = info;
 	}
 

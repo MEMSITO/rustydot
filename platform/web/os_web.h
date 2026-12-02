@@ -33,7 +33,7 @@
 #pragma once
 
 #include "audio_driver_web.h"
-#include "godot_js.h"
+#include "rustydot_js.h"
 #include "webmidi_driver.h"
 
 #include "core/input/input_event.h"

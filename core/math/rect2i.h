@@ -41,7 +41,7 @@ struct Rect2;
 
 struct Rect2i;
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 extern "C" {
 bool godot_rect2i_intersects(const Rect2i *self, const Rect2i *other);
 bool godot_rect2i_encloses(const Rect2i *self, const Rect2i *other);

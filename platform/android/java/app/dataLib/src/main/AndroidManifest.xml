@@ -4,7 +4,7 @@
 
     <application>
         <activity
-            android:name="com.godot.game.GodotApp"
+            android:name="com.rustydot.game.RustydotApp"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
             android:excludeFromRecents="false"
             android:exported="false"
@@ -18,9 +18,9 @@
             tools:replace="android:screenOrientation,android:excludeFromRecents,android:resizeableActivity" />
 
         <activity-alias
-            android:name="com.godot.game.GodotAppLauncher"
+            android:name="com.rustydot.game.GodotAppLauncher"
             android:exported="true"
-            android:targetActivity="com.godot.game.GodotApp">
+            android:targetActivity="com.rustydot.game.RustydotApp">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

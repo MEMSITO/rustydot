@@ -75,26 +75,26 @@ int Math::random(int p_from, int p_to) {
 
 // Implemented in Rust.
 int Math::step_decimals(double p_step) {
-	return godot_math_step_decimals(p_step);
+	return rustydot_math_step_decimals(p_step);
 }
 
 // Only meant for editor usage in float ranges, where a step of 0
 // means that decimal digits should not be limited in String::num.
 int Math::range_step_decimals(double p_step) {
-	return godot_math_range_step_decimals(p_step);
+	return rustydot_math_range_step_decimals(p_step);
 }
 
 double Math::ease(double p_x, double p_c) {
-	return godot_math_ease(p_x, p_c);
+	return rustydot_math_ease(p_x, p_c);
 }
 
 double Math::snapped(double p_value, double p_step) {
-	return godot_math_snapped(p_value, p_step);
+	return rustydot_math_snapped(p_value, p_step);
 }
 
 uint32_t Math::larger_prime(uint32_t p_val) {
 	// Rust returns 0 when the value is larger than the whole primes table.
-	const uint32_t result = godot_math_larger_prime(p_val);
+	const uint32_t result = rustydot_math_larger_prime(p_val);
 	ERR_FAIL_COND_V(result == 0, 0);
 	return result;
 }

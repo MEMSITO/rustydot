@@ -43,7 +43,7 @@
 #define VK_TRACK_DEVICE_MEMORY
 #endif
 
-#include <drivers/vulkan/godot_vulkan.h>
+#include <drivers/vulkan/rustydot_vulkan.h>
 
 class RenderingContextDriverVulkan : public RenderingContextDriver {
 public:

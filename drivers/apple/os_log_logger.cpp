@@ -41,7 +41,7 @@
 OsLogLogger::OsLogLogger(const char *p_subsystem) {
 	const char *subsystem = p_subsystem;
 	if (!subsystem) {
-		subsystem = "org.godotengine.godot";
+		subsystem = "org.rustydotengine.rustydot";
 		os_log_info(OS_LOG_DEFAULT, "Missing subsystem for os_log logging; using %{public}s", subsystem);
 	}
 

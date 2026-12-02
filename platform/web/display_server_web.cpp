@@ -33,8 +33,8 @@
 #include "display_server_web.h"
 
 #include "dom_keys.inc"
-#include "godot_js.h"
 #include "os_web.h"
+#include "rustydot_js.h"
 
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
@@ -1169,7 +1169,7 @@ DisplayServerWeb::DisplayServerWeb(const String &p_rendering_driver, DisplayServ
 	RasterizerDummy::make_current();
 #endif
 
-	// JS Input interface (js/libs/library_godot_input.js)
+	// JS Input interface (js/libs/library_rustydot_input.js)
 	godot_js_input_mouse_button_cb(&DisplayServerWeb::mouse_button_callback);
 	godot_js_input_mouse_move_cb(&DisplayServerWeb::mouse_move_callback);
 	godot_js_input_mouse_wheel_cb(&DisplayServerWeb::mouse_wheel_callback);
@@ -1180,7 +1180,7 @@ DisplayServerWeb::DisplayServerWeb(const String &p_rendering_driver, DisplayServ
 	godot_js_input_gamepad_cb(&DisplayServerWeb::gamepad_callback);
 	godot_js_set_ime_cb(&DisplayServerWeb::ime_callback, &DisplayServerWeb::key_callback, key_event.code, key_event.key);
 
-	// JS Display interface (js/libs/library_godot_display.js)
+	// JS Display interface (js/libs/library_rustydot_display.js)
 	godot_js_display_fullscreen_cb(&DisplayServerWeb::fullscreen_change_callback);
 	godot_js_display_window_blur_cb(&DisplayServerWeb::window_blur_callback);
 	godot_js_display_notification_cb(&DisplayServerWeb::send_window_event_callback,

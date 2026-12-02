@@ -32,7 +32,7 @@
 
 #include "register_types.h"
 
-#include "3d/godot_navigation_server_3d.h"
+#include "3d/rustydot_navigation_server_3d.h"
 
 #ifndef DISABLE_DEPRECATED
 #include "3d/navigation_mesh_generator.h"

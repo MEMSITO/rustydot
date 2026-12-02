@@ -33,7 +33,7 @@
 #import "display_server_visionos.h"
 
 #import "gc_keyboard_handler.h"
-#import "godot_app_delegate_service_visionos.h"
+#import "rustydot_app_delegate_service_visionos.h"
 
 #import "core/os/os.h"
 

@@ -160,7 +160,7 @@ void ProjectManager::_notification(int p_what) {
 
 Ref<Texture2D> ProjectManager::_file_dialog_get_icon(const String &p_path) {
 	if (p_path.has_extension("godot")) {
-		return singleton->icon_type_cache["GodotMonochrome"];
+		return singleton->icon_type_cache["RustydotMonochrome"];
 	}
 
 	return singleton->icon_type_cache["Object"];
@@ -168,7 +168,7 @@ Ref<Texture2D> ProjectManager::_file_dialog_get_icon(const String &p_path) {
 
 Ref<Texture2D> ProjectManager::_file_dialog_get_thumbnail(const String &p_path) {
 	if (p_path.has_extension("godot")) {
-		return singleton->icon_type_cache["GodotFile"];
+		return singleton->icon_type_cache["RustydotFile"];
 	}
 
 	return Ref<Texture2D>();
@@ -605,7 +605,7 @@ void ProjectManager::_open_selected_projects() {
 
 	const HashSet<String> &selected_list = project_list->get_selected_project_keys();
 	for (const String &path : selected_list) {
-		String conf = path.path_join("project.godot");
+		String conf = ProjectSettings::find_project_file(path);
 
 		if (!FileAccess::exists(conf)) {
 			loading_label->hide();
@@ -1101,7 +1101,7 @@ void ProjectManager::_apply_project_tags() {
 		}
 	}
 
-	const String project_godot = project_list->get_selected_projects()[0].path.path_join("project.godot");
+	const String project_godot = ProjectSettings::find_project_file(project_list->get_selected_projects()[0].path);
 	ProjectSettings *cfg = memnew(ProjectSettings(project_godot));
 	if (!cfg->is_project_loaded()) {
 		memdelete(cfg);

@@ -34,7 +34,7 @@
 #include "android_editor_gradle_runner.h"
 
 #include "../display_server_android.h"
-#include "../java_godot_wrapper.h"
+#include "../java_rustydot_wrapper.h"
 #include "../os_android.h"
 
 #include "core/object/callable_mp.h"

@@ -1,6 +1,6 @@
 extends Node2D
 
-var _plugin_name = "GodotAppInstrumentedTestPlugin"
+var _plugin_name = "RustydotAppInstrumentedTestPlugin"
 var _android_plugin
 
 var _signal_test_plugin_name = "SignalTestPlugin"

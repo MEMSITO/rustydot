@@ -32,7 +32,7 @@
 
 #include "gdscript_language_protocol.h"
 
-#include "godot_lsp.h"
+#include "rustydot_lsp.h"
 
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"

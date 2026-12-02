@@ -32,7 +32,7 @@
 
 #pragma once
 
-#include <drivers/d3d12/godot_d3dx12.h>
+#include <drivers/d3d12/rustydot_d3dx12.h>
 
 class D3D12Hooks {
 private:

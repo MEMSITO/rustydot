@@ -32,9 +32,9 @@
 
 #include "csharp_script.h"
 
-#include "godotsharp_defs.h"
-#include "godotsharp_dirs.h"
 #include "mono_gd/gd_mono_cache.h"
+#include "rustydotsharp_defs.h"
+#include "rustydotsharp_dirs.h"
 #include "signal_awaiter_utils.h"
 #include "utils/macros.h"
 #include "utils/naming_utils.h"
@@ -1067,13 +1067,13 @@ bool CSharpLanguage::debug_break(const String &p_error, bool p_allow_continue) {
 
 #ifdef TOOLS_ENABLED
 void CSharpLanguage::_editor_init_callback() {
-	// Load GodotTools and initialize GodotSharpEditor
+	// Load RustydotTools and initialize RustydotSharpEditor
 
 	int32_t interop_funcs_size = 0;
 	const void **interop_funcs = godotsharp::get_editor_interop_funcs(interop_funcs_size);
 
 	Object *editor_plugin_obj = GDMono::get_singleton()->get_plugin_callbacks().LoadToolsAssemblyCallback(
-			GodotSharpDirs::get_data_editor_tools_dir().path_join("GodotTools.dll").utf16().get_data(),
+			GodotSharpDirs::get_data_editor_tools_dir().path_join("RustydotTools.dll").utf16().get_data(),
 			interop_funcs, interop_funcs_size);
 	CRASH_COND(editor_plugin_obj == nullptr);
 

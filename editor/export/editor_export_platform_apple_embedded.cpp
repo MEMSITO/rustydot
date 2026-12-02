@@ -1605,15 +1605,15 @@ Error EditorExportPlatformAppleEmbedded::_export_apple_embedded_plugins(const Re
 		plugin_format["deinitialization"] = plugin_deinitialization_cpp_code;
 
 		String plugin_cpp_code = "\n// Godot Plugins\n"
-								 "void godot_apple_embedded_plugins_initialize();\n"
-								 "void godot_apple_embedded_plugins_deinitialize();\n"
+								 "void rustydot_apple_embedded_plugins_initialize();\n"
+								 "void rustydot_apple_embedded_plugins_deinitialize();\n"
 								 "// Exported Plugins\n\n"
 								 "$definition"
 								 "// Use Plugins\n"
-								 "void godot_apple_embedded_plugins_initialize() {\n"
+								 "void rustydot_apple_embedded_plugins_initialize() {\n"
 								 "$initialization"
 								 "}\n\n"
-								 "void godot_apple_embedded_plugins_deinitialize() {\n"
+								 "void rustydot_apple_embedded_plugins_deinitialize() {\n"
 								 "$deinitialization"
 								 "}\n";
 
@@ -1864,7 +1864,7 @@ Error EditorExportPlatformAppleEmbedded::_export_project_helper(const Ref<Editor
 		return ERR_SKIP;
 	}
 
-	String library_to_use = "libgodot." + get_platform_name() + "." + String(p_debug ? "debug" : "release") + ".xcframework";
+	String library_to_use = "librustydot." + get_platform_name() + "." + String(p_debug ? "debug" : "release") + ".xcframework";
 	Vector<String> module_libs;
 	if (p_preset->get("modules/camera").operator bool()) {
 		module_libs.push_back("camera");
@@ -1881,15 +1881,15 @@ Error EditorExportPlatformAppleEmbedded::_export_project_helper(const Ref<Editor
 	int found_libraries = 0;
 
 	HashSet<String> files_to_parse;
-	const String project_file = "godot_apple_embedded.xcodeproj/project.pbxproj";
+	const String project_file = "rustydot_apple_embedded.xcodeproj/project.pbxproj";
 	files_to_parse.insert(project_file);
-	files_to_parse.insert("godot_apple_embedded.xcodeproj/project.xcworkspace/contents.xcworkspacedata");
-	files_to_parse.insert("godot_apple_embedded.xcodeproj/xcshareddata/xcschemes/godot_apple_embedded.xcscheme");
-	files_to_parse.insert("godot_apple_embedded/godot_apple_embedded-Info.plist");
-	files_to_parse.insert("godot_apple_embedded/godot_apple_embedded.entitlements");
-	files_to_parse.insert("godot_apple_embedded/export_options.plist");
-	files_to_parse.insert("godot_apple_embedded/dummy.cpp");
-	files_to_parse.insert("godot_apple_embedded/Launch Screen.storyboard");
+	files_to_parse.insert("rustydot_apple_embedded.xcodeproj/project.xcworkspace/contents.xcworkspacedata");
+	files_to_parse.insert("rustydot_apple_embedded.xcodeproj/xcshareddata/xcschemes/rustydot_apple_embedded.xcscheme");
+	files_to_parse.insert("rustydot_apple_embedded/rustydot_apple_embedded-Info.plist");
+	files_to_parse.insert("rustydot_apple_embedded/rustydot_apple_embedded.entitlements");
+	files_to_parse.insert("rustydot_apple_embedded/export_options.plist");
+	files_to_parse.insert("rustydot_apple_embedded/dummy.cpp");
+	files_to_parse.insert("rustydot_apple_embedded/Launch Screen.storyboard");
 	files_to_parse.insert("PrivacyInfo.xcprivacy");
 
 	AppleEmbeddedConfigData config_data = {
@@ -2009,13 +2009,13 @@ Error EditorExportPlatformAppleEmbedded::_export_project_helper(const Ref<Editor
 
 		if (files_to_parse.has(file)) {
 			_fix_config_file(p_preset, data, config_data, p_debug);
-		} else if (file.begins_with("libgodot") && file.contains(get_platform_name())) {
+		} else if (file.begins_with("librustydot") && file.contains(get_platform_name())) {
 			String prefix_lib = library_to_use;
 			String suffix_lib = binary_name;
 			bool is_lib = file.begins_with(library_to_use);
 			if (!is_lib) {
 				for (const String &lib_name : module_libs) {
-					String prefix = "libgodot_" + lib_name + "." + get_platform_name() + "." + String(p_debug ? "debug" : "release") + ".xcframework";
+					String prefix = "librustydot_" + lib_name + "." + get_platform_name() + "." + String(p_debug ? "debug" : "release") + ".xcframework";
 					if (file.begins_with(prefix)) {
 						is_lib = true;
 						prefix_lib = prefix;
@@ -2044,7 +2044,7 @@ Error EditorExportPlatformAppleEmbedded::_export_project_helper(const Ref<Editor
 		///@TODO need to parse logo files
 
 		if (data.size() > 0) {
-			file = file.replace("godot_apple_embedded", binary_name);
+			file = file.replace("rustydot_apple_embedded", binary_name);
 
 			print_line("ADDING: " + file + " size: " + itos(data.size()));
 

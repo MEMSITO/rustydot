@@ -34,7 +34,7 @@
 
 #ifdef WEB_ENABLED
 
-#include "godot_webxr.h"
+#include "rustydot_webxr.h"
 
 #include "core/input/input.h"
 #include "core/os/os.h"

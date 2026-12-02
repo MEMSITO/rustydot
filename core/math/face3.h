@@ -41,7 +41,7 @@
 #include <cstdint>
 
 struct Face3;
-// C ABI implemented by godot_math. Required inputs are borrowed; outputs stay caller-owned.
+// C ABI implemented by rustydot_math. Required inputs are borrowed; outputs stay caller-owned.
 extern "C" {
 void godot_face3_project_range(const Face3 *face, const Vector3 *normal, real_t *min, real_t *max);
 int32_t godot_face3_get_support(const Face3 *face, const Vector3 *normal, int32_t *indices, int32_t max_count);

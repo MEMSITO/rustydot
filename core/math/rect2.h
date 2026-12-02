@@ -42,7 +42,7 @@ struct Transform2D;
 
 struct Rect2;
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 extern "C" {
 bool godot_rect2_intersects(const Rect2 *self, const Rect2 *other, bool borders);
 bool godot_rect2_encloses(const Rect2 *self, const Rect2 *other);

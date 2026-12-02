@@ -55,13 +55,13 @@ jobs:
           java-version: 17
 
       - name: Restore rustydot build cache
-        uses: ./.github/actions/godot-cache-restore
+        uses: ./.github/actions/rustydot-cache-restore
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true
 
       - name: Setup Python and SCons
-        uses: ./.github/actions/godot-deps
+        uses: ./.github/actions/rustydot-deps
 
       - name: Download pre-built AccessKit
         shell: sh
@@ -97,14 +97,14 @@ jobs:
           fi
 
       - name: Compilation
-        uses: ./.github/actions/godot-build
+        uses: ./.github/actions/rustydot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }} ${{ matrix.scons-flags }} profiler=${{ steps.perfetto_sdk.outputs.PROFILER_ENABLED }} swappy=${{ steps.swappy_sdk.outputs.SWAPPY_ENABLED }} accesskit=${{ steps.accesskit-sdk.outputs.ACCESSKIT_ENABLED }}
           platform: android
           target: ${{ matrix.target }}
 
       - name: Save rustydot build cache
-        uses: ./.github/actions/godot-cache-save
+        uses: ./.github/actions/rustydot-cache-save
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true

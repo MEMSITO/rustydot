@@ -42,7 +42,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// C ABI implemented by godot_math. Required inputs are borrowed; outputs stay caller-owned.
+// C ABI implemented by rustydot_math. Required inputs are borrowed; outputs stay caller-owned.
 extern "C" {
 size_t godot_geometry_3d_clip_polygon(const Vector3 *points, size_t len, const Plane *plane, real_t epsilon, Vector3 *out, size_t capacity);
 void godot_geometry_3d_generate_edf(const bool *voxels, size_t len, int32_t x, int32_t y, int32_t z, bool negative, uint32_t *out);

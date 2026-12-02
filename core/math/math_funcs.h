@@ -38,27 +38,27 @@
 
 #include <cmath>
 
-// C ABI implemented by the Rust godot_math crate.
+// C ABI implemented by the Rust rustydot_math crate.
 // Only the non-inline helpers go through it: the _ALWAYS_INLINE_ and constexpr
 // functions below must stay in C++ (constexpr cannot call external functions,
 // and FFI would defeat inlining for one-line arithmetic).
 extern "C" {
-int32_t godot_math_step_decimals(double p_step);
-int32_t godot_math_range_step_decimals(double p_step);
-double godot_math_ease(double p_x, double p_c);
-double godot_math_snapped(double p_value, double p_step);
-uint32_t godot_math_larger_prime(uint32_t p_val);
+int32_t rustydot_math_step_decimals(double p_step);
+int32_t rustydot_math_range_step_decimals(double p_step);
+double rustydot_math_ease(double p_x, double p_c);
+double rustydot_math_snapped(double p_value, double p_step);
+uint32_t rustydot_math_larger_prime(uint32_t p_val);
 }
 
 extern "C" {
-float godot_math_angle_difference_f32(float p_from, float p_to);
-float godot_math_lerp_angle_f32(float p_from, float p_to, float p_weight);
-float godot_math_cubic_interpolate_angle_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight);
-float godot_math_cubic_interpolate_angle_in_time_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight, float p_to_t, float p_pre_t, float p_post_t);
-double godot_math_angle_difference_f64(double p_from, double p_to);
-double godot_math_lerp_angle_f64(double p_from, double p_to, double p_weight);
-double godot_math_cubic_interpolate_angle_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight);
-double godot_math_cubic_interpolate_angle_in_time_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight, double p_to_t, double p_pre_t, double p_post_t);
+float rustydot_math_angle_difference_f32(float p_from, float p_to);
+float rustydot_math_lerp_angle_f32(float p_from, float p_to, float p_weight);
+float rustydot_math_cubic_interpolate_angle_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight);
+float rustydot_math_cubic_interpolate_angle_in_time_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight, float p_to_t, float p_pre_t, float p_post_t);
+double rustydot_math_angle_difference_f64(double p_from, double p_to);
+double rustydot_math_lerp_angle_f64(double p_from, double p_to, double p_weight);
+double rustydot_math_cubic_interpolate_angle_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight);
+double rustydot_math_cubic_interpolate_angle_in_time_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight, double p_to_t, double p_pre_t, double p_post_t);
 }
 
 namespace Math {
@@ -404,11 +404,11 @@ constexpr float cubic_interpolate(float p_from, float p_to, float p_pre, float p
 }
 
 _ALWAYS_INLINE_ double cubic_interpolate_angle(double p_from, double p_to, double p_pre, double p_post, double p_weight) {
-	return godot_math_cubic_interpolate_angle_f64(p_from, p_to, p_pre, p_post, p_weight);
+	return rustydot_math_cubic_interpolate_angle_f64(p_from, p_to, p_pre, p_post, p_weight);
 }
 
 _ALWAYS_INLINE_ float cubic_interpolate_angle(float p_from, float p_to, float p_pre, float p_post, float p_weight) {
-	return godot_math_cubic_interpolate_angle_f32(p_from, p_to, p_pre, p_post, p_weight);
+	return rustydot_math_cubic_interpolate_angle_f32(p_from, p_to, p_pre, p_post, p_weight);
 }
 
 constexpr double cubic_interpolate_in_time(double p_from, double p_to, double p_pre, double p_post, double p_weight,
@@ -436,11 +436,11 @@ constexpr float cubic_interpolate_in_time(float p_from, float p_to, float p_pre,
 
 _ALWAYS_INLINE_ double cubic_interpolate_angle_in_time(double p_from, double p_to, double p_pre, double p_post, double p_weight,
 		double p_to_t, double p_pre_t, double p_post_t) {
-	return godot_math_cubic_interpolate_angle_in_time_f64(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
+	return rustydot_math_cubic_interpolate_angle_in_time_f64(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
 }
 _ALWAYS_INLINE_ float cubic_interpolate_angle_in_time(float p_from, float p_to, float p_pre, float p_post, float p_weight,
 		float p_to_t, float p_pre_t, float p_post_t) {
-	return godot_math_cubic_interpolate_angle_in_time_f32(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
+	return rustydot_math_cubic_interpolate_angle_in_time_f32(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
 }
 
 constexpr double bezier_interpolate(double p_start, double p_control_1, double p_control_2, double p_end, double p_t) {
@@ -484,17 +484,17 @@ constexpr float bezier_derivative(float p_start, float p_control_1, float p_cont
 }
 
 _ALWAYS_INLINE_ double angle_difference(double p_from, double p_to) {
-	return godot_math_angle_difference_f64(p_from, p_to);
+	return rustydot_math_angle_difference_f64(p_from, p_to);
 }
 _ALWAYS_INLINE_ float angle_difference(float p_from, float p_to) {
-	return godot_math_angle_difference_f32(p_from, p_to);
+	return rustydot_math_angle_difference_f32(p_from, p_to);
 }
 
 _ALWAYS_INLINE_ double lerp_angle(double p_from, double p_to, double p_weight) {
-	return godot_math_lerp_angle_f64(p_from, p_to, p_weight);
+	return rustydot_math_lerp_angle_f64(p_from, p_to, p_weight);
 }
 _ALWAYS_INLINE_ float lerp_angle(float p_from, float p_to, float p_weight) {
-	return godot_math_lerp_angle_f32(p_from, p_to, p_weight);
+	return rustydot_math_lerp_angle_f32(p_from, p_to, p_weight);
 }
 
 constexpr double inverse_lerp(double p_from, double p_to, double p_value) {

@@ -121,7 +121,7 @@ def select_profile(optimize, override=None):
 
 
 def library_filename(triple):
-    return "godot_math.lib" if triple.endswith("-windows-msvc") else "libgodot_math.a"
+    return "rustydot_math.lib" if triple.endswith("-windows-msvc") else "librustydot_math.a"
 
 
 def native_libraries(triple):
@@ -143,16 +143,19 @@ def native_libraries(triple):
     return []
 
 
-def cargo_environment(process_env, *, triple, static_crt=False):
+def cargo_environment(process_env, *, triple, static_crt=False, threaded_web=False):
     result = dict(process_env)
+    if "CARGO_ENCODED_RUSTFLAGS" in result:
+        flags = [f for f in result["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if f]
+    else:
+        flags = result.get("RUSTFLAGS", "").split()
     if triple.endswith("-windows-msvc"):
-        # Match /MT or /MD. Keep any explicitly supplied rustflags, and put
-        # the CRT selection last so another flag cannot silently override it.
-        if "CARGO_ENCODED_RUSTFLAGS" in result:
-            flags = [f for f in result["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if f]
-        else:
-            flags = result.get("RUSTFLAGS", "").split()
+        # Match /MT or /MD and put the CRT selection last.
         flags.append("-Ctarget-feature=" + ("+crt-static" if static_crt else "-crt-static"))
+    if threaded_web:
+        result.setdefault("RUSTUP_TOOLCHAIN", "nightly")
+        flags.append("-Ctarget-feature=+atomics,+bulk-memory")
+    if threaded_web or triple.endswith("-windows-msvc"):
         result["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     return result
 
@@ -219,6 +222,9 @@ def cargo_command(cargo, rust_dir, target_dir, config):
         "--profile",
         config["profile"],
     ]
+    if config.get("threaded_web"):
+        # The distributed Emscripten Rust std does not support shared memory.
+        cmd += ["-Z", "build-std=std,panic_abort"]
     if config["precision"] == "double":
         cmd += ["--features", "double_precision"]
     return cmd

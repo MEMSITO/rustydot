@@ -1,6 +1,6 @@
 # Protect Godot Engine Core
--keep class com.godot.** { *; }
--keep class org.godotengine.** { *; }
+-keep class com.rustydot.** { *; }
+-keep class org.rustydotengine.** { *; }
 -keep class ** extends org.godotengine.godot.plugin.GodotPlugin { *; }
 
 # Protect methods exposed to Godot via @UsedByGodot
@@ -16,3 +16,4 @@
 -keep public class * extends android.app.Activity
 -keep public class * extends android.app.Application
 -keep public class * extends android.app.Service
+-keep class org.godotengine.godot.** { *; }

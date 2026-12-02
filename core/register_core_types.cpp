@@ -43,7 +43,7 @@
 #include "core/extension/gdextension.h"
 #include "core/extension/gdextension_manager.h"
 #include "core/extension/gdextension_resource_format.h"
-#include "core/extension/godot_instance.h"
+#include "core/extension/rustydot_instance.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/input/shortcut.h"

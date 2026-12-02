@@ -32,7 +32,7 @@
 
 #include "render_mode_visionos.h"
 
-#import "godot_app_delegate_service_visionos.h"
+#import "rustydot_app_delegate_service_visionos.h"
 
 #import <CompositorServices/CompositorServices.h>
 #import <Metal/Metal.h>

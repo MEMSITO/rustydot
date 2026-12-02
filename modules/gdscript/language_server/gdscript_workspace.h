@@ -33,7 +33,7 @@
 #pragma once
 
 #include "gdscript_extend_parser.h"
-#include "godot_lsp.h"
+#include "rustydot_lsp.h"
 
 #include "core/error/error_macros.h"
 #include "core/object/editor_language.h"

@@ -1,4 +1,4 @@
-"""Build one Rust staticlib containing AccessKit C bindings and godot_math.
+"""Build one Rust staticlib containing AccessKit C bindings and rustydot_math.
 
 The AccessKit SDK supplies matching headers. The SDK's separately compiled
 static archive must never be linked together with this archive. Its source
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ACCESSKIT_REV = "8b6ed37c20ed4c59390e253407983333053662ba"
 ACCESSKIT_VERSION = "0.23.1"
-COMBINED_LIBRARY = "godot_math_accesskit"
+COMBINED_LIBRARY = "rustydot_math_accesskit"
 
 
 def replace_once(text, old, new):
@@ -33,8 +33,8 @@ def combined_manifest(source_manifest, math_dir):
     text = replace_once(source_manifest, 'name = "accesskit"', f'name = "{COMBINED_LIBRARY}"')
     text = replace_once(text, 'crate-type = ["cdylib", "staticlib"]', 'crate-type = ["staticlib"]')
     path = json.dumps(Path(math_dir).resolve().as_posix(), ensure_ascii=False)
-    text = replace_once(text, "[dependencies]\n", f"[dependencies]\ngodot_math = {{ path = {path} }}\n")
-    text = replace_once(text, "[features]\n", '[features]\ndouble_precision = ["godot_math/double_precision"]\n')
+    text = replace_once(text, "[dependencies]\n", f"[dependencies]\nrustydot_math = {{ path = {path} }}\n")
+    text = replace_once(text, "[features]\n", '[features]\ndouble_precision = ["rustydot_math/double_precision"]\n')
     # The final crate controls profiles for both Rust subsystems. Preserve
     # panic=abort, and avoid AccessKit's size-only release profile for math.
     text = replace_once(text, "[profile.release]\n", '[profile.dev]\npanic = "abort"\n\n[profile.release]\n')
@@ -51,11 +51,11 @@ def combined_lock(upstream_lock, math_lock):
     # Cargo --locked validates this merged lockfile during the actual build.
     math_packages = re.split(r"(?=^\[\[package\]\]\n)", math_lock, flags=re.M)
     if len(math_packages) != 2 or not re.fullmatch(
-        r'\[\[package\]\]\nname = "godot_math"\nversion = "[^"\n]+"', math_packages[1].strip()
+        r'\[\[package\]\]\nname = "rustydot_math"\nversion = "[^"\n]+"', math_packages[1].strip()
     ):
-        raise ValueError("godot_math dependencies changed; update the combined Cargo lock strategy")
-    if 'name = "godot_math"' in upstream_lock:
-        raise ValueError("Unexpected pre-existing godot_math in AccessKit Cargo.lock")
+        raise ValueError("rustydot_math dependencies changed; update the combined Cargo lock strategy")
+    if 'name = "rustydot_math"' in upstream_lock:
+        raise ValueError("Unexpected pre-existing rustydot_math in AccessKit Cargo.lock")
     parts = re.split(r"(?=^\[\[package\]\]\n)", upstream_lock, flags=re.M)
     if len(parts) < 2:
         raise ValueError("Invalid upstream AccessKit Cargo.lock")
@@ -70,9 +70,9 @@ def combined_lock(upstream_lock, math_lock):
         if name == "accesskit-c":
             if found_root or f'version = "{ACCESSKIT_VERSION}"' not in package:
                 raise ValueError("Unexpected AccessKit root package/version")
-            package = replace_once(package, ' "accesskit_windows",\n]', ' "accesskit_windows",\n "godot_math",\n]')
+            package = replace_once(package, ' "accesskit_windows",\n]', ' "accesskit_windows",\n "rustydot_math",\n]')
             found_root = True
-        if not inserted and name > "godot_math":
+        if not inserted and name > "rustydot_math":
             result.append(math_packages[1].strip() + "\n\n")
             inserted = True
         result.append(package)
@@ -97,7 +97,7 @@ def prepare_combined_source(accesskit_source, math_dir, destination):
     # Keep upstream module paths unchanged. A public extern crate makes the
     # math rlib a dependency of the final staticlib, not a separate C archive.
     lib = (source / "src/lib.rs").read_text(encoding="utf-8")
-    lib = replace_once(lib, "mod common;", "pub extern crate godot_math;\n\nmod common;")
+    lib = replace_once(lib, "mod common;", "pub extern crate rustydot_math;\n\nmod common;")
     destination.mkdir(parents=True, exist_ok=True)
     # The source revision is immutable, but remove stale Rust sources if the
     # SDK was upgraded or a previously generated directory was reused.

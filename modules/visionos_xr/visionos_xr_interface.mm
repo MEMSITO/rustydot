@@ -54,7 +54,7 @@
 #include "servers/xr/xr_controller_tracker.h"
 #include "servers/xr/xr_server.h"
 
-#include "platform/visionos/godot_app_delegate_service_visionos.h"
+#include "platform/visionos/rustydot_app_delegate_service_visionos.h"
 
 const String VisionOSXRInterface::name = "visionOS";
 

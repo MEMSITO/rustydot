@@ -71,7 +71,8 @@ except ValueError as exc:
     raise RuntimeError(f"Rustydot math: {exc}") from exc
 
 static_crt = bool(env.get("use_static_cpp", False)) if triple.endswith("-windows-msvc") else False
-process_env = rust_build.cargo_environment(process_env, triple=triple, static_crt=static_crt)
+threaded_web = env["platform"] == "web" and env["threads"]
+process_env = rust_build.cargo_environment(process_env, triple=triple, static_crt=static_crt, threaded_web=threaded_web)
 
 
 # Including toolchain identity in the configuration avoids reusing an artifact
@@ -95,6 +96,7 @@ config = {
     "accesskit_combined": str(accesskit_source) if combined_accesskit else None,
     "accesskit_revision": rust_accesskit.ACCESSKIT_REV if combined_accesskit else None,
     "static_crt": static_crt,
+    "threaded_web": threaded_web,
     "cargo": cargo,
     "cargo_version": tool_version([cargo, "--version"]),
     "rustc_version": tool_version([process_env.get("RUSTC", "rustc"), "-Vv"]),
@@ -111,7 +113,7 @@ if combined_accesskit:
 def build_rust_math(target, source, env):
     print(f"Building Rust math ({triple}, {config['precision']}, {profile})")
     try:
-        if process_env.get("GITHUB_ACTIONS") == "true":
+        if process_env.get("GITHUB_ACTIONS") == "true" and not threaded_web:
             # Cross-target std is not preinstalled on every runner.
             subprocess.check_call(["rustup", "target", "add", triple], cwd=str(rust_dir), env=process_env)
         if combined_accesskit:

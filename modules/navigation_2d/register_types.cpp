@@ -32,7 +32,7 @@
 
 #include "register_types.h"
 
-#include "2d/godot_navigation_server_2d.h"
+#include "2d/rustydot_navigation_server_2d.h"
 
 #include "core/object/callable_mp.h"
 #include "servers/navigation_2d/navigation_server_2d.h"

@@ -8,7 +8,7 @@ import subprocess
 import urllib.request
 from typing import Any
 
-PROJECT_PATH = pathlib.Path(__file__).parent.resolve().joinpath("godot")
+PROJECT_PATH = pathlib.Path(__file__).parent.resolve().joinpath("rustydot")
 CLASS_METHODS_FILE = PROJECT_PATH.joinpath("class_methods.txt")
 BUILTIN_METHODS_FILE = PROJECT_PATH.joinpath("builtin_methods.txt")
 UTILITY_FUNCTIONS_FILE = PROJECT_PATH.joinpath("utility_functions.txt")

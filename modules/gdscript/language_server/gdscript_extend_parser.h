@@ -33,7 +33,7 @@
 #pragma once
 
 #include "../gdscript_parser.h"
-#include "godot_lsp.h"
+#include "rustydot_lsp.h"
 
 #include "core/variant/variant.h"
 

@@ -32,7 +32,7 @@
 
 #include "audio_driver_web.h"
 
-#include "godot_audio.h"
+#include "rustydot_audio.h"
 
 #include "core/config/engine.h"
 #include "core/math/math_funcs_binary.h"

@@ -84,8 +84,8 @@ bool godot_aabb_find_intersects_ray(const Aabb *, const V3 *, const V3 *, bool *
 bool godot_aabb_intersects_segment(const Aabb *, const V3 *, const V3 *, V3 *, V3 *);
 bool godot_aabb_has_point(const Aabb *, const V3 *);
 void godot_aabb_expand_to(Aabb *, const V3 *);
-float godot_math_angle_difference_f32(float, float);
-double godot_math_angle_difference_f64(double, double);
+float rustydot_math_angle_difference_f32(float, float);
+double rustydot_math_angle_difference_f64(double, double);
 void godot_color_set_ok_hsl(float, float, float, float, Color *);
 uint32_t godot_color_to_rgbe9995(const Color *);
 void godot_random_pcg_seed(Pcg *, uint64_t);
@@ -164,8 +164,8 @@ int main() {
 	assert(v.x == q.x && v.y == q.y && v.z == q.z);
 	Aabb box{ { 0, 0, 0 }, { 2, 3, 4 } };
 	assert(godot_aabb_get_volume(&box) == 24);
-	assert(std::abs(godot_math_angle_difference_f32(0, 1) - 1) < 1e-5);
-	assert(std::abs(godot_math_angle_difference_f64(0, 1) - 1) < 1e-12);
+	assert(std::abs(rustydot_math_angle_difference_f32(0, 1) - 1) < 1e-5);
+	assert(std::abs(rustydot_math_angle_difference_f64(0, 1) - 1) < 1e-12);
 	Color c{};
 	godot_color_set_ok_hsl(0, 0, 1, 0.5, &c);
 	assert(c.r == 1 && c.g == 1 && c.b == 1 && c.a == 0.5f);

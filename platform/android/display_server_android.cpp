@@ -32,8 +32,8 @@
 
 #include "display_server_android.h"
 
-#include "java_godot_io_wrapper.h"
-#include "java_godot_wrapper.h"
+#include "java_rustydot_io_wrapper.h"
+#include "java_rustydot_wrapper.h"
 #include "os_android.h"
 #include "tts_android.h"
 
