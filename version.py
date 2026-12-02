@@ -1,7 +1,7 @@
 short_name = "rustydot"
 name = "Rusty Godot Engine"
-major = 1
-minor = 0
+major = 4
+minor = 8
 patch = 0
 status = "rc"
 module_config = ""
