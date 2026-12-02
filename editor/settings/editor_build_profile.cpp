@@ -2,9 +2,11 @@
 /*  editor_build_profile.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -73,9 +75,9 @@ const char *EditorBuildProfile::build_option_identifiers[BUILD_OPTION_MAX] = {
 	"metal",
 	"opengl3",
 	"disable_physics_2d",
-	"module_godot_physics_2d_enabled",
+	"module_rustydot_physics_2d_enabled",
 	"disable_physics_3d",
-	"module_godot_physics_3d_enabled",
+	"module_rustydot_physics_3d_enabled",
 	"module_jolt_physics_enabled",
 	"module_text_server_fb_enabled",
 	"module_text_server_adv_enabled",

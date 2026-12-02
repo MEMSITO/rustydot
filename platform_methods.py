@@ -246,13 +246,13 @@ def lipo_and_copy_apple_embedded(
     # env.extra_suffix contains ".simulator" when building for simulator,
     # but it's undesired when calling lipo()
     extra_suffix = env.extra_suffix.replace(".simulator", "")
-    rel_target_bin = lipo(bin_dir + "/libgodot" + module_prefix + "." + rel_prefix, extra_suffix + ".a")
-    dbg_target_bin = lipo(bin_dir + "/libgodot" + module_prefix + "." + dbg_prefix, extra_suffix + ".a")
+    rel_target_bin = lipo(bin_dir + "/librustydot" + module_prefix + "." + rel_prefix, extra_suffix + ".a")
+    dbg_target_bin = lipo(bin_dir + "/librustydot" + module_prefix + "." + dbg_prefix, extra_suffix + ".a")
     rel_target_bin_sim = lipo(
-        bin_dir + "/libgodot" + module_prefix + "." + rel_prefix, ".simulator" + extra_suffix + ".a"
+        bin_dir + "/librustydot" + module_prefix + "." + rel_prefix, ".simulator" + extra_suffix + ".a"
     )
     dbg_target_bin_sim = lipo(
-        bin_dir + "/libgodot" + module_prefix + "." + dbg_prefix, ".simulator" + extra_suffix + ".a"
+        bin_dir + "/librustydot" + module_prefix + "." + dbg_prefix, ".simulator" + extra_suffix + ".a"
     )
     # Assemble Xcode project bundle.
     if rel_target_bin != "":
@@ -260,13 +260,13 @@ def lipo_and_copy_apple_embedded(
         shutil.copy(
             rel_target_bin,
             app_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + "."
             + platform
             + ".release.xcframework/"
             + framework_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + ".a",
         )
@@ -275,13 +275,13 @@ def lipo_and_copy_apple_embedded(
         shutil.copy(
             dbg_target_bin,
             app_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + "."
             + platform
             + ".debug.xcframework/"
             + framework_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + ".a",
         )
@@ -290,13 +290,13 @@ def lipo_and_copy_apple_embedded(
         shutil.copy(
             rel_target_bin_sim,
             app_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + "."
             + platform
             + ".release.xcframework/"
             + framework_dir_sim
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + ".a",
         )
@@ -305,13 +305,13 @@ def lipo_and_copy_apple_embedded(
         shutil.copy(
             dbg_target_bin_sim,
             app_dir
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + "."
             + platform
             + ".debug.xcframework/"
             + framework_dir_sim
-            + "/libgodot"
+            + "/librustydot"
             + module_prefix
             + ".a",
         )
@@ -347,7 +347,7 @@ def generate_bundle_apple_embedded(platform, framework_dir, framework_dir_sim, u
 
     # Remove other platform xcframeworks
     for entry in os.listdir(app_dir):
-        if (entry.startswith("libgodot.") or entry.startswith("libgodot_")) and entry.endswith(".xcframework"):
+        if (entry.startswith("librustydot.") or entry.startswith("librustydot_")) and entry.endswith(".xcframework"):
             parts = entry.split(".")
             if len(parts) >= 3 and parts[1] != platform:
                 full_path = os.path.join(app_dir, entry)
@@ -362,7 +362,9 @@ def generate_bundle_apple_embedded(platform, framework_dir, framework_dir_sim, u
             )
             shutil.copy(mvk_path + "/Info.plist", app_dir + "/MoltenVK.xcframework/Info.plist")
 
-    if env["accesskit"]:
+    # Rustydot's iOS engine archive already contains AccessKit. Do not export
+    # a second independent Rust runtime in the Xcode project bundle.
+    if env["accesskit"] and not env.get("RUSTYDOT_ACCESSKIT_COMBINED", False):
         ak_sdk_path = env.get("accesskit_sdk_path")
         if ak_sdk_path:
             ak_xcf = os.path.join(ak_sdk_path, "lib", "ios", "AccessKit.xcframework")

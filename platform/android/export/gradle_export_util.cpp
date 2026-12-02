@@ -2,9 +2,11 @@
 /*  gradle_export_util.cpp                                                */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -215,7 +217,7 @@ Error _create_project_name_strings_files(const Ref<EditorExportPreset> &p_preset
 	print_verbose("Creating strings resources for supported locales for project " + p_project_name);
 	// Stores the string into the default values directory.
 	String processed_default_xml_string = vformat(GODOT_PROJECT_NAME_XML_STRING, _android_xml_escape(p_project_name));
-	store_string_at_path(p_export_src_dir.path_join("res/values/godot_project_name_string.xml"), processed_default_xml_string);
+	store_string_at_path(p_export_src_dir.path_join("res/values/rustydot_project_name_string.xml"), processed_default_xml_string);
 
 	// Searches the Gradle project res/ directory to find all supported locales
 	const String reference_values_parent_dir = ExportTemplateManager::get_android_build_directory(p_preset).path_join("dataLib/src/main/res");
@@ -243,7 +245,7 @@ Error _create_project_name_strings_files(const Ref<EditorExportPreset> &p_preset
 			continue;
 		}
 		String locale = file.replace("values-", "").replace("-r", "_");
-		String locale_directory = p_export_src_dir.path_join("res/" + file + "/godot_project_name_string.xml");
+		String locale_directory = p_export_src_dir.path_join("res/" + file + "/rustydot_project_name_string.xml");
 
 		String locale_project_name;
 		if (p_appnames.is_empty()) {
@@ -306,10 +308,10 @@ String _get_activity_tag(const Ref<EditorExportPlatform> &p_export_platform, con
 		}
 	}
 
-	// Update the GodotApp activity tag.
+	// Update the RustydotApp activity tag.
 	String orientation = _get_android_orientation_label(DisplayServerEnums::ScreenOrientation(int(p_export_platform->get_project_setting(p_preset, "display/window/handheld/orientation"))));
 	String manifest_activity_text = vformat(
-			"        <activity android:name=\"com.godot.game.GodotApp\" "
+			"        <activity android:name=\"com.rustydot.game.RustydotApp\" "
 			"tools:replace=\"android:screenOrientation,android:excludeFromRecents,android:resizeableActivity\" "
 			"tools:node=\"mergeOnlyAttributes\" "
 			"android:configChanges=\"layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment\" "
@@ -335,8 +337,8 @@ String _get_activity_tag(const Ref<EditorExportPlatform> &p_export_platform, con
 	// Update the GodotAppLauncher activity tag.
 	manifest_activity_text += "        <activity-alias\n"
 							  "            tools:node=\"mergeOnlyAttributes\"\n"
-							  "            android:name=\"com.godot.game.GodotAppLauncher\"\n"
-							  "            android:targetActivity=\"com.godot.game.GodotApp\"\n"
+							  "            android:name=\"com.rustydot.game.GodotAppLauncher\"\n"
+							  "            android:targetActivity=\"com.rustydot.game.RustydotApp\"\n"
 							  "            android:exported=\"true\">\n";
 
 	manifest_activity_text += "            <intent-filter>\n"
@@ -360,7 +362,7 @@ String _get_activity_tag(const Ref<EditorExportPlatform> &p_export_platform, con
 
 	manifest_activity_text += "            </intent-filter>\n";
 
-	// Hybrid categories should only go to the actual 'GodotApp' activity.
+	// Hybrid categories should only go to the actual 'RustydotApp' activity.
 	Ref<RegEx> activity_alias_content_to_remove_regex = RegEx::create_from_string(R"delim(<category\s+android:name\s*=\s*"org.godotengine.xr.hybrid.(SPATIAL|IMMERSIVE|PANEL)"\s*\/>)delim");
 	String updated_export_plugins_activity_alias_element_contents = activity_alias_content_to_remove_regex->sub(export_plugins_activity_element_contents, "", true);
 	manifest_activity_text += updated_export_plugins_activity_alias_element_contents;

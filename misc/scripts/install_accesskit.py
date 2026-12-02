@@ -6,6 +6,7 @@ if __name__ != "__main__":
 import os
 import shutil
 import sys
+import tempfile
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../"))
@@ -21,6 +22,8 @@ else:
 
 # AccessKit
 ac_version = "0.23.1"
+# The source revision used by godot-accesskit-c-static release 0.23.1.
+ac_source_revision = "8b6ed37c20ed4c59390e253407983333053662ba"
 
 # Create dependencies folder
 if not os.path.exists(deps_folder):
@@ -45,6 +48,21 @@ print(f"Extracting AccessKit {ac_filename} to {ac_folder} ...")
 shutil.unpack_archive(ac_archive, deps_folder)
 os.remove(ac_archive)
 os.rename(os.path.join(deps_folder, "accesskit-c-" + ac_version), ac_folder)
+
+# Keep the matching C bindings source alongside the SDK headers. Rustydot
+# builds it with rustydot_math in one Cargo staticlib, rather than linking the
+# SDK's independent Rust runtime.
+with tempfile.TemporaryDirectory(dir=deps_folder) as temp_dir:
+    source_archive = os.path.join(temp_dir, "accesskit-source.zip")
+    urllib.request.urlretrieve(
+        f"https://github.com/AccessKit/accesskit-c/archive/{ac_source_revision}.zip",
+        source_archive,
+    )
+    shutil.unpack_archive(source_archive, temp_dir)
+    source_dir = os.path.join(temp_dir, "accesskit-c-" + ac_source_revision)
+    if not os.path.isfile(os.path.join(source_dir, "Cargo.toml")):
+        raise RuntimeError("AccessKit source archive did not contain the expected pinned source")
+    shutil.move(source_dir, os.path.join(ac_folder, "source"))
 
 with open(os.path.join(ac_folder, "version"), "w") as f:
     f.write(ac_version)

@@ -2,9 +2,11 @@
 /*  bridging_header_visionos.h                                            */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -30,8 +32,8 @@
 
 #pragma once
 
-#import "godot_app_delegate_service_visionos.h"
-#import "godot_app_delegate_visionos.h"
-#import "godot_compositor_services_renderer.h"
+#import "rustydot_app_delegate_service_visionos.h"
+#import "rustydot_app_delegate_visionos.h"
+#import "rustydot_compositor_services_renderer.h"
 
 #import "drivers/apple_embedded/bridging_header_apple_embedded.h"

@@ -2,9 +2,11 @@
 /*  math_funcs.h                                                          */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -35,6 +37,29 @@
 #include "core/typedefs.h"
 
 #include <cmath>
+
+// C ABI implemented by the Rust rustydot_math crate.
+// Only the non-inline helpers go through it: the _ALWAYS_INLINE_ and constexpr
+// functions below must stay in C++ (constexpr cannot call external functions,
+// and FFI would defeat inlining for one-line arithmetic).
+extern "C" {
+int32_t rustydot_math_step_decimals(double p_step);
+int32_t rustydot_math_range_step_decimals(double p_step);
+double rustydot_math_ease(double p_x, double p_c);
+double rustydot_math_snapped(double p_value, double p_step);
+uint32_t rustydot_math_larger_prime(uint32_t p_val);
+}
+
+extern "C" {
+float rustydot_math_angle_difference_f32(float p_from, float p_to);
+float rustydot_math_lerp_angle_f32(float p_from, float p_to, float p_weight);
+float rustydot_math_cubic_interpolate_angle_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight);
+float rustydot_math_cubic_interpolate_angle_in_time_f32(float p_from, float p_to, float p_pre, float p_post, float p_weight, float p_to_t, float p_pre_t, float p_post_t);
+double rustydot_math_angle_difference_f64(double p_from, double p_to);
+double rustydot_math_lerp_angle_f64(double p_from, double p_to, double p_weight);
+double rustydot_math_cubic_interpolate_angle_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight);
+double rustydot_math_cubic_interpolate_angle_in_time_f64(double p_from, double p_to, double p_pre, double p_post, double p_weight, double p_to_t, double p_pre_t, double p_post_t);
+}
 
 namespace Math {
 
@@ -379,33 +404,11 @@ constexpr float cubic_interpolate(float p_from, float p_to, float p_pre, float p
 }
 
 _ALWAYS_INLINE_ double cubic_interpolate_angle(double p_from, double p_to, double p_pre, double p_post, double p_weight) {
-	double from_rot = fmod(p_from, TAU);
-
-	double pre_diff = fmod(p_pre - from_rot, TAU);
-	double pre_rot = from_rot + fmod(2.0 * pre_diff, TAU) - pre_diff;
-
-	double to_diff = fmod(p_to - from_rot, TAU);
-	double to_rot = from_rot + fmod(2.0 * to_diff, TAU) - to_diff;
-
-	double post_diff = fmod(p_post - to_rot, TAU);
-	double post_rot = to_rot + fmod(2.0 * post_diff, TAU) - post_diff;
-
-	return cubic_interpolate(from_rot, to_rot, pre_rot, post_rot, p_weight);
+	return rustydot_math_cubic_interpolate_angle_f64(p_from, p_to, p_pre, p_post, p_weight);
 }
 
 _ALWAYS_INLINE_ float cubic_interpolate_angle(float p_from, float p_to, float p_pre, float p_post, float p_weight) {
-	float from_rot = fmod(p_from, (float)TAU);
-
-	float pre_diff = fmod(p_pre - from_rot, (float)TAU);
-	float pre_rot = from_rot + fmod(2.0f * pre_diff, (float)TAU) - pre_diff;
-
-	float to_diff = fmod(p_to - from_rot, (float)TAU);
-	float to_rot = from_rot + fmod(2.0f * to_diff, (float)TAU) - to_diff;
-
-	float post_diff = fmod(p_post - to_rot, (float)TAU);
-	float post_rot = to_rot + fmod(2.0f * post_diff, (float)TAU) - post_diff;
-
-	return cubic_interpolate(from_rot, to_rot, pre_rot, post_rot, p_weight);
+	return rustydot_math_cubic_interpolate_angle_f32(p_from, p_to, p_pre, p_post, p_weight);
 }
 
 constexpr double cubic_interpolate_in_time(double p_from, double p_to, double p_pre, double p_post, double p_weight,
@@ -433,33 +436,11 @@ constexpr float cubic_interpolate_in_time(float p_from, float p_to, float p_pre,
 
 _ALWAYS_INLINE_ double cubic_interpolate_angle_in_time(double p_from, double p_to, double p_pre, double p_post, double p_weight,
 		double p_to_t, double p_pre_t, double p_post_t) {
-	double from_rot = fmod(p_from, TAU);
-
-	double pre_diff = fmod(p_pre - from_rot, TAU);
-	double pre_rot = from_rot + fmod(2.0 * pre_diff, TAU) - pre_diff;
-
-	double to_diff = fmod(p_to - from_rot, TAU);
-	double to_rot = from_rot + fmod(2.0 * to_diff, TAU) - to_diff;
-
-	double post_diff = fmod(p_post - to_rot, TAU);
-	double post_rot = to_rot + fmod(2.0 * post_diff, TAU) - post_diff;
-
-	return cubic_interpolate_in_time(from_rot, to_rot, pre_rot, post_rot, p_weight, p_to_t, p_pre_t, p_post_t);
+	return rustydot_math_cubic_interpolate_angle_in_time_f64(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
 }
 _ALWAYS_INLINE_ float cubic_interpolate_angle_in_time(float p_from, float p_to, float p_pre, float p_post, float p_weight,
 		float p_to_t, float p_pre_t, float p_post_t) {
-	float from_rot = fmod(p_from, (float)TAU);
-
-	float pre_diff = fmod(p_pre - from_rot, (float)TAU);
-	float pre_rot = from_rot + fmod(2.0f * pre_diff, (float)TAU) - pre_diff;
-
-	float to_diff = fmod(p_to - from_rot, (float)TAU);
-	float to_rot = from_rot + fmod(2.0f * to_diff, (float)TAU) - to_diff;
-
-	float post_diff = fmod(p_post - to_rot, (float)TAU);
-	float post_rot = to_rot + fmod(2.0f * post_diff, (float)TAU) - post_diff;
-
-	return cubic_interpolate_in_time(from_rot, to_rot, pre_rot, post_rot, p_weight, p_to_t, p_pre_t, p_post_t);
+	return rustydot_math_cubic_interpolate_angle_in_time_f32(p_from, p_to, p_pre, p_post, p_weight, p_to_t, p_pre_t, p_post_t);
 }
 
 constexpr double bezier_interpolate(double p_start, double p_control_1, double p_control_2, double p_end, double p_t) {
@@ -503,19 +484,17 @@ constexpr float bezier_derivative(float p_start, float p_control_1, float p_cont
 }
 
 _ALWAYS_INLINE_ double angle_difference(double p_from, double p_to) {
-	double difference = fmod(p_to - p_from, TAU);
-	return fmod(2.0 * difference, TAU) - difference;
+	return rustydot_math_angle_difference_f64(p_from, p_to);
 }
 _ALWAYS_INLINE_ float angle_difference(float p_from, float p_to) {
-	float difference = fmod(p_to - p_from, (float)TAU);
-	return fmod(2.0f * difference, (float)TAU) - difference;
+	return rustydot_math_angle_difference_f32(p_from, p_to);
 }
 
 _ALWAYS_INLINE_ double lerp_angle(double p_from, double p_to, double p_weight) {
-	return p_from + angle_difference(p_from, p_to) * p_weight;
+	return rustydot_math_lerp_angle_f64(p_from, p_to, p_weight);
 }
 _ALWAYS_INLINE_ float lerp_angle(float p_from, float p_to, float p_weight) {
-	return p_from + angle_difference(p_from, p_to) * p_weight;
+	return rustydot_math_lerp_angle_f32(p_from, p_to, p_weight);
 }
 
 constexpr double inverse_lerp(double p_from, double p_to, double p_value) {

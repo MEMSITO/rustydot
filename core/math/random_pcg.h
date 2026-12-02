@@ -2,9 +2,11 @@
 /*  random_pcg.h                                                          */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -32,29 +34,36 @@
 
 #include "core/math/math_funcs.h"
 
+// Only the pcg32_random_t type and PCG_DEFAULT_INC_64 are still taken from here;
+// the generator itself now lives in random_pcg.rs.
 #include <thirdparty/misc/pcg.h>
-
-#include <cmath> // ldexp
-
-#if defined(__GNUC__)
-#define CLZ32(m_x) __builtin_clz(m_x)
-#elif defined(_MSC_VER)
-#include <intrin.h>
-static int __bsr_clz32(uint32_t p_x) {
-	unsigned long index;
-	_BitScanReverse(&index, p_x);
-	return 31 - index;
-}
-#define CLZ32(m_x) __bsr_clz32(m_x)
-#endif
 
 template <typename T>
 class Vector;
 
+class RandomPCG;
+
+// C ABI implemented by the Rust rustydot_math crate (see random_pcg.rs).
+// The RandomPCG object itself is passed by pointer and mutated in place, so its
+// memory layout must match the Rust `RandomPcg` struct. This is checked by
+// static_asserts in random_pcg_binds.cpp.
+extern "C" {
+void godot_random_pcg_seed(RandomPCG *p_rng, uint64_t p_seed);
+uint32_t godot_random_pcg_rand(RandomPCG *p_rng);
+uint32_t godot_random_pcg_rand_bounded(RandomPCG *p_rng, uint32_t p_bounds);
+double godot_random_pcg_randd(RandomPCG *p_rng);
+float godot_random_pcg_randf(RandomPCG *p_rng);
+double godot_random_pcg_randfn_d(RandomPCG *p_rng, double p_mean, double p_deviation);
+float godot_random_pcg_randfn_f(RandomPCG *p_rng, float p_mean, float p_deviation);
+double godot_random_pcg_random_d(RandomPCG *p_rng, double p_from, double p_to);
+float godot_random_pcg_random_f(RandomPCG *p_rng, float p_from, float p_to);
+int32_t godot_random_pcg_random_i(RandomPCG *p_rng, int32_t p_from, int32_t p_to);
+}
+
 class RandomPCG {
 	pcg32_random_t pcg;
 	uint64_t current_seed = 0; // The seed the current generator state started from.
-	uint64_t current_inc = 0;
+	[[maybe_unused]] uint64_t current_inc = 0;
 
 public:
 	static const uint64_t DEFAULT_SEED = 12047754176567800795U;
@@ -62,77 +71,26 @@ public:
 
 	RandomPCG(uint64_t p_seed = DEFAULT_SEED, uint64_t p_inc = DEFAULT_INC);
 
-	_FORCE_INLINE_ void seed(uint64_t p_seed) {
-		current_seed = p_seed;
-		pcg32_srandom_r(&pcg, current_seed, current_inc);
-	}
+	// Implemented in Rust (see random_pcg.rs).
+	_FORCE_INLINE_ void seed(uint64_t p_seed) { godot_random_pcg_seed(this, p_seed); }
 	_FORCE_INLINE_ uint64_t get_seed() { return current_seed; }
 
 	_FORCE_INLINE_ void set_state(uint64_t p_state) { pcg.state = p_state; }
 	_FORCE_INLINE_ uint64_t get_state() const { return pcg.state; }
 
 	void randomize();
-	_FORCE_INLINE_ uint32_t rand() {
-		return pcg32_random_r(&pcg);
-	}
-	_FORCE_INLINE_ uint32_t rand(uint32_t p_bounds) {
-		return pcg32_boundedrand_r(&pcg, p_bounds);
-	}
+	_FORCE_INLINE_ uint32_t rand() { return godot_random_pcg_rand(this); }
+	_FORCE_INLINE_ uint32_t rand(uint32_t p_bounds) { return godot_random_pcg_rand_bounded(this, p_bounds); }
 
 	int64_t rand_weighted(const Vector<float> &p_weights);
 
-	// Obtaining floating point numbers in [0, 1] range with "good enough" uniformity.
-	// These functions sample the output of rand() as the fraction part of an infinite binary number,
-	// with some tricks applied to reduce ops and branching:
-	// 1. Instead of shifting to the first 1 and connecting random bits, we simply set the MSB and LSB to 1.
-	//    Provided that the RNG is actually uniform bit by bit, this should have the exact same effect.
-	// 2. In order to compensate for exponent info loss, we count zeros from another random number,
-	//    and just add that to the initial offset.
-	//    This has the same probability as counting and shifting an actual bit stream: 2^-n for n zeroes.
-	// For all numbers above 2^-96 (2^-64 for floats), the functions should be uniform.
-	// However, all numbers below that threshold are floored to 0.
-	// The thresholds are chosen to minimize rand() calls while keeping the numbers within a totally subjective quality standard.
-	// If clz or ldexp isn't available, fall back to bit truncation for performance, sacrificing uniformity.
-	_FORCE_INLINE_ double randd() {
-#if defined(CLZ32)
-		uint32_t proto_exp_offset = rand();
-		if (unlikely(proto_exp_offset == 0)) {
-			return 0;
-		}
-		uint64_t significand = (((uint64_t)rand()) << 32) | rand() | 0x8000000000000001U;
-		return std::ldexp((double)significand, -64 - CLZ32(proto_exp_offset));
-#else
-#pragma message("RandomPCG::randd - intrinsic clz is not available, falling back to bit truncation")
-		return (double)(((((uint64_t)rand()) << 32) | rand()) & 0x1FFFFFFFFFFFFFU) / (double)0x1FFFFFFFFFFFFFU;
-#endif
-	}
-	_FORCE_INLINE_ float randf() {
-#if defined(CLZ32)
-		uint32_t proto_exp_offset = rand();
-		if (unlikely(proto_exp_offset == 0)) {
-			return 0;
-		}
-		return std::ldexp((float)(rand() | 0x80000001), -32 - CLZ32(proto_exp_offset));
-#else
-#pragma message("RandomPCG::randf - intrinsic clz is not available, falling back to bit truncation")
-		return (float)(rand() & 0xFFFFFF) / (float)0xFFFFFF;
-#endif
-	}
+	// Floating point numbers in the [0, 1] range with "good enough" uniformity.
+	// See the algorithm notes in random_pcg.rs.
+	_FORCE_INLINE_ double randd() { return godot_random_pcg_randd(this); }
+	_FORCE_INLINE_ float randf() { return godot_random_pcg_randf(this); }
 
-	_FORCE_INLINE_ double randfn(double p_mean, double p_deviation) {
-		double temp = randd();
-		if (temp < CMP_EPSILON) {
-			temp += CMP_EPSILON; // To prevent generating of INF value in log function, resulting to return NaN value from this function.
-		}
-		return p_mean + p_deviation * (Math::cos(Math::TAU * randd()) * Math::sqrt(-2.0 * Math::log(temp))); // Box-Muller transform.
-	}
-	_FORCE_INLINE_ float randfn(float p_mean, float p_deviation) {
-		float temp = randf();
-		if (temp < CMP_EPSILON) {
-			temp += CMP_EPSILON; // To prevent generating of INF value in log function, resulting to return NaN value from this function.
-		}
-		return p_mean + p_deviation * (Math::cos((float)Math::TAU * randf()) * Math::sqrt(-2.0 * Math::log(temp))); // Box-Muller transform.
-	}
+	_FORCE_INLINE_ double randfn(double p_mean, double p_deviation) { return godot_random_pcg_randfn_d(this, p_mean, p_deviation); }
+	_FORCE_INLINE_ float randfn(float p_mean, float p_deviation) { return godot_random_pcg_randfn_f(this, p_mean, p_deviation); }
 
 	double random(double p_from, double p_to);
 	float random(float p_from, float p_to);

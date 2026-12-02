@@ -2,9 +2,11 @@
 /*  web_main.cpp                                                          */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -29,8 +31,8 @@
 /**************************************************************************/
 
 #include "display_server_web.h"
-#include "godot_js.h"
 #include "os_web.h"
+#include "rustydot_js.h"
 
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"

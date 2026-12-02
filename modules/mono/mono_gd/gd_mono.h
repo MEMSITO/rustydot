@@ -2,9 +2,11 @@
 /*  gd_mono.h                                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -154,19 +156,19 @@ public:
 
 namespace MonoBind {
 
-class GodotSharp : public Object {
-	GDCLASS(GodotSharp, Object);
+class RustydotSharp : public Object {
+	GDCLASS(RustydotSharp, Object);
 
 protected:
-	static GodotSharp *singleton;
+	static RustydotSharp *singleton;
 
 public:
-	static GodotSharp *get_singleton() { return singleton; }
+	static RustydotSharp *get_singleton() { return singleton; }
 
 	void reload_assemblies();
 
-	GodotSharp();
-	~GodotSharp();
+	RustydotSharp();
+	~RustydotSharp();
 };
 
 } // namespace MonoBind

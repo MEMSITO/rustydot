@@ -24,6 +24,7 @@ jobs:
             cache-name: web-template
             target: template_release
             scons-flags: threads=yes
+            threads: true
             artifact: true
 
           - name: Template w/o threads (target=template_release, threads=no)
@@ -44,28 +45,32 @@ jobs:
           version: ${{ env.EM_VERSION }}
           no-cache: true
 
+      - name: Install Rust with source for the threaded Web build
+        if: matrix.threads
+        run: rustup toolchain install nightly --profile minimal --component rust-src
+
       - name: Verify Emscripten setup
         run: |
           emcc -v
 
-      - name: Restore Godot build cache
-        uses: ./.github/actions/godot-cache-restore
+      - name: Restore rustydot build cache
+        uses: ./.github/actions/rustydot-cache-restore
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true
 
       - name: Setup Python and SCons
-        uses: ./.github/actions/godot-deps
+        uses: ./.github/actions/rustydot-deps
 
       - name: Compilation
-        uses: ./.github/actions/godot-build
+        uses: ./.github/actions/rustydot-build
         with:
           scons-flags: ${{ env.SCONS_FLAGS }} ${{ matrix.scons-flags }}
           platform: web
           target: ${{ matrix.target }}
 
-      - name: Save Godot build cache
-        uses: ./.github/actions/godot-cache-save
+      - name: Save rustydot build cache
+        uses: ./.github/actions/rustydot-cache-save
         with:
           cache-name: ${{ matrix.cache-name }}
         continue-on-error: true

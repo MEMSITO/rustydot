@@ -2,9 +2,11 @@
 /*  visionos_xr_interface.mm                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -52,7 +54,7 @@
 #include "servers/xr/xr_controller_tracker.h"
 #include "servers/xr/xr_server.h"
 
-#include "platform/visionos/godot_app_delegate_service_visionos.h"
+#include "platform/visionos/rustydot_app_delegate_service_visionos.h"
 
 const String VisionOSXRInterface::name = "visionOS";
 

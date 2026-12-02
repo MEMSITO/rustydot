@@ -9,18 +9,18 @@ dependencies {
 
     if (rootProject.findProject(":lib")) {
         compileOnly project(":lib")
-    } else if (rootProject.findProject(":godot:lib")) {
-        compileOnly project(":godot:lib")
+    } else if (rootProject.findProject(":rustydot:lib")) {
+        compileOnly project(":rustydot:lib")
     } else {
         // Godot gradle build mode. In this scenario this project is the only one around and the Godot
-        // library is available through the pre-generated godot-lib.*.aar android archive files.
+        // library is available through the pre-generated rustydot-lib.*.aar android archive files.
         debugCompileOnly fileTree(dir: '../libs/debug', include: ['**/*.jar', '**/*.aar'])
         releaseCompileOnly fileTree(dir: '../libs/release', include: ['**/*.jar', '**/*.aar'])
     }
 }
 
 android {
-    namespace = 'com.godot.game'
+    namespace = 'com.rustydot.game'
     compileSdk = versions.compileSdk
 
     defaultConfig {

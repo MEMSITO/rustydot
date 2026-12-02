@@ -2,9 +2,11 @@
 /*  vector3.h                                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -36,7 +38,36 @@
 
 struct Basis;
 struct Vector2;
+struct Vector3;
 struct Vector3i;
+
+// C ABI implemented by the Rust rustydot_math crate.
+// Pointers are used for all Vector2/Vector3 arguments/results to avoid
+// platform-specific aggregate passing conventions at the C++/Rust boundary.
+extern "C" {
+void godot_vector3_snapped(const Vector3 *p_v, const Vector3 *p_step, Vector3 *r_out);
+void godot_vector3_snappedf(const Vector3 *p_v, real_t p_step, Vector3 *r_out);
+void godot_vector3_limit_length(const Vector3 *p_v, real_t p_len, Vector3 *r_out);
+void godot_vector3_move_toward(const Vector3 *p_v, const Vector3 *p_to, real_t p_delta, Vector3 *r_out);
+void godot_vector3_octahedron_encode(const Vector3 *p_v, Vector2 *r_out);
+void godot_vector3_octahedron_decode(const Vector2 *p_oct, Vector3 *r_out);
+void godot_vector3_octahedron_tangent_encode(const Vector3 *p_v, float p_sign, Vector2 *r_out);
+void godot_vector3_octahedron_tangent_decode(const Vector2 *p_oct, float *r_sign, Vector3 *r_out);
+bool godot_vector3_is_equal_approx(const Vector3 *p_a, const Vector3 *p_b);
+bool godot_vector3_is_same(const Vector3 *p_a, const Vector3 *p_b);
+bool godot_vector3_is_zero_approx(const Vector3 *p_v);
+bool godot_vector3_is_finite(const Vector3 *p_v);
+}
+
+extern "C" {
+void godot_vector3_cubic_interpolate(const Vector3 *self, const Vector3 *b, const Vector3 *pre_a, const Vector3 *post_b, real_t weight, Vector3 *out);
+void godot_vector3_cubic_interpolate_in_time(const Vector3 *self, const Vector3 *b, const Vector3 *pre_a, const Vector3 *post_b, real_t weight, real_t b_t, real_t pre_a_t, real_t post_b_t, Vector3 *out);
+void godot_vector3_bezier_interpolate(const Vector3 *self, const Vector3 *control_1, const Vector3 *control_2, const Vector3 *end, real_t t, Vector3 *out);
+void godot_vector3_bezier_derivative(const Vector3 *self, const Vector3 *control_1, const Vector3 *control_2, const Vector3 *end, real_t t, Vector3 *out);
+void godot_vector3_slerp(const Vector3 *self, const Vector3 *to, real_t weight, Vector3 *out);
+real_t godot_vector3_angle_to(const Vector3 *self, const Vector3 *to);
+real_t godot_vector3_signed_angle_to(const Vector3 *self, const Vector3 *to, const Vector3 *axis);
+}
 
 struct [[nodiscard]] Vector3 {
 	static const Vector3 LEFT;
@@ -125,15 +156,19 @@ struct [[nodiscard]] Vector3 {
 	_FORCE_INLINE_ Vector3 normalized() const;
 	_FORCE_INLINE_ bool is_normalized() const;
 	_FORCE_INLINE_ Vector3 inverse() const;
+
+	// Implemented in Rust (see vector3_binds.cpp).
 	Vector3 limit_length(real_t p_len = 1.0) const;
 
 	_FORCE_INLINE_ void zero();
 
+	// Implemented in Rust (see vector3_binds.cpp).
 	void snap(const Vector3 &p_step);
 	void snapf(real_t p_step);
 	Vector3 snapped(const Vector3 &p_step) const;
 	Vector3 snappedf(real_t p_step) const;
 
+	// Depend on Basis, remain in C++ (see vector3_binds.cpp).
 	void rotate(const Vector3 &p_axis, real_t p_angle);
 	Vector3 rotated(const Vector3 &p_axis, real_t p_angle) const;
 
@@ -146,6 +181,7 @@ struct [[nodiscard]] Vector3 {
 	_FORCE_INLINE_ Vector3 bezier_interpolate(const Vector3 &p_control_1, const Vector3 &p_control_2, const Vector3 &p_end, real_t p_t) const;
 	_FORCE_INLINE_ Vector3 bezier_derivative(const Vector3 &p_control_1, const Vector3 &p_control_2, const Vector3 &p_end, real_t p_t) const;
 
+	// Implemented in Rust (see vector3_binds.cpp).
 	Vector3 move_toward(const Vector3 &p_to, real_t p_delta) const;
 
 	Vector2 octahedron_encode() const;
@@ -179,6 +215,7 @@ struct [[nodiscard]] Vector3 {
 	_FORCE_INLINE_ Vector3 bounce(const Vector3 &p_normal) const;
 	_FORCE_INLINE_ Vector3 reflect(const Vector3 &p_normal) const;
 
+	// Implemented in Rust (see vector3_binds.cpp).
 	bool is_equal_approx(const Vector3 &p_v) const;
 	bool is_same(const Vector3 &p_v) const;
 	bool is_zero_approx() const;
@@ -279,6 +316,7 @@ Vector3 Vector3::lerp(const Vector3 &p_to, real_t p_weight) const {
 }
 
 Vector3 Vector3::slerp(const Vector3 &p_to, real_t p_weight) const {
+#ifdef MATH_CHECKS
 	// This method seems more complicated than it really is, since we write out
 	// the internals of some methods for efficiency (mainly, checking length).
 	real_t start_length_sq = length_squared();
@@ -298,38 +336,35 @@ Vector3 Vector3::slerp(const Vector3 &p_to, real_t p_weight) const {
 	real_t result_length = Math::lerp(start_length, Math::sqrt(end_length_sq), p_weight);
 	real_t angle = angle_to(p_to);
 	return rotated(axis, angle * p_weight) * (result_length / start_length);
+#else
+	Vector3 out;
+	godot_vector3_slerp(this, &p_to, p_weight, &out);
+	return out;
+#endif
 }
 
 Vector3 Vector3::cubic_interpolate(const Vector3 &p_b, const Vector3 &p_pre_a, const Vector3 &p_post_b, real_t p_weight) const {
-	Vector3 res = *this;
-	res.x = Math::cubic_interpolate(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight);
-	res.y = Math::cubic_interpolate(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight);
-	res.z = Math::cubic_interpolate(res.z, p_b.z, p_pre_a.z, p_post_b.z, p_weight);
-	return res;
+	Vector3 out;
+	godot_vector3_cubic_interpolate(this, &p_b, &p_pre_a, &p_post_b, p_weight, &out);
+	return out;
 }
 
 Vector3 Vector3::cubic_interpolate_in_time(const Vector3 &p_b, const Vector3 &p_pre_a, const Vector3 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
-	Vector3 res = *this;
-	res.x = Math::cubic_interpolate_in_time(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.y = Math::cubic_interpolate_in_time(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.z = Math::cubic_interpolate_in_time(res.z, p_b.z, p_pre_a.z, p_post_b.z, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	return res;
+	Vector3 out;
+	godot_vector3_cubic_interpolate_in_time(this, &p_b, &p_pre_a, &p_post_b, p_weight, p_b_t, p_pre_a_t, p_post_b_t, &out);
+	return out;
 }
 
 Vector3 Vector3::bezier_interpolate(const Vector3 &p_control_1, const Vector3 &p_control_2, const Vector3 &p_end, real_t p_t) const {
-	Vector3 res = *this;
-	res.x = Math::bezier_interpolate(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_interpolate(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	res.z = Math::bezier_interpolate(res.z, p_control_1.z, p_control_2.z, p_end.z, p_t);
-	return res;
+	Vector3 out;
+	godot_vector3_bezier_interpolate(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 Vector3 Vector3::bezier_derivative(const Vector3 &p_control_1, const Vector3 &p_control_2, const Vector3 &p_end, real_t p_t) const {
-	Vector3 res = *this;
-	res.x = Math::bezier_derivative(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_derivative(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	res.z = Math::bezier_derivative(res.z, p_control_1.z, p_control_2.z, p_end.z, p_t);
-	return res;
+	Vector3 out;
+	godot_vector3_bezier_derivative(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 real_t Vector3::distance_to(const Vector3 &p_to) const {
@@ -353,14 +388,11 @@ Vector3 Vector3::project(const Vector3 &p_to) const {
 }
 
 real_t Vector3::angle_to(const Vector3 &p_to) const {
-	return Math::atan2(cross(p_to).length(), dot(p_to));
+	return godot_vector3_angle_to(this, &p_to);
 }
 
 real_t Vector3::signed_angle_to(const Vector3 &p_to, const Vector3 &p_axis) const {
-	Vector3 cross_to = cross(p_to);
-	real_t unsigned_angle = Math::atan2(cross_to.length(), dot(p_to));
-	real_t sign = cross_to.dot(p_axis);
-	return (sign < 0) ? -unsigned_angle : unsigned_angle;
+	return godot_vector3_signed_angle_to(this, &p_to, &p_axis);
 }
 
 Vector3 Vector3::direction_to(const Vector3 &p_to) const {
@@ -599,6 +631,8 @@ Vector3 Vector3::reflect(const Vector3 &p_normal) const {
 #endif
 	return 2.0f * p_normal * dot(p_normal) - *this;
 }
+
+static_assert(sizeof(Vector3) == sizeof(real_t) * 3, "Vector3 ABI mismatch with Rust");
 
 template <>
 struct is_zero_constructible<Vector3> : std::true_type {};

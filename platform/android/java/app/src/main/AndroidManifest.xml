@@ -16,13 +16,13 @@
         android:required="true" />
 
     <application
-        android:name=".GodotApplication"
+        android:name=".RustydotApplication"
         android:allowBackup="false"
         android:appCategory="game"
         android:hasFragileUserData="false"
         android:icon="@mipmap/icon"
         android:isGame="true"
-        android:label="@string/godot_project_name_string"
+        android:label="@string/rustydot_project_name_string"
         android:requestLegacyExternalStorage="false"
         tools:ignore="UnusedAttribute">
         <profileable

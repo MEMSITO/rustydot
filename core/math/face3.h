@@ -2,9 +2,11 @@
 /*  face3.h                                                               */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -34,6 +36,24 @@
 #include "core/math/plane.h"
 #include "core/math/transform_3d.h"
 #include "core/math/vector3.h"
+
+#include <cstddef>
+#include <cstdint>
+
+struct Face3;
+// C ABI implemented by rustydot_math. Required inputs are borrowed; outputs stay caller-owned.
+extern "C" {
+void godot_face3_project_range(const Face3 *face, const Vector3 *normal, real_t *min, real_t *max);
+int32_t godot_face3_get_support(const Face3 *face, const Vector3 *normal, int32_t *indices, int32_t max_count);
+bool godot_face3_intersects_aabb2(const Face3 *face, const AABB *aabb);
+void godot_face3_get_plane(const Face3 *face, int32_t direction, Plane *out);
+void godot_face3_random_point(const Face3 *face, real_t a, real_t b, Vector3 *out);
+real_t godot_face3_get_area(const Face3 *self_);
+bool godot_face3_is_degenerate(const Face3 *self_);
+void godot_face3_get_closest_point_to(const Face3 *self_, const Vector3 *p_point, Vector3 *out);
+bool godot_face3_intersects_aabb(const Face3 *self_, const AABB *p_aabb);
+int32_t godot_face3_split_by_plane(const Face3 *self_, const Plane *p_plane, Face3 *p_res, bool *p_is_point_over);
+}
 
 struct [[nodiscard]] Face3 {
 	enum Side {
@@ -84,155 +104,12 @@ struct [[nodiscard]] Face3 {
 };
 
 bool Face3::intersects_aabb2(const AABB &p_aabb) const {
-	Vector3 perp = (vertex[0] - vertex[2]).cross(vertex[0] - vertex[1]);
-
-	Vector3 half_extents = p_aabb.size * 0.5f;
-	Vector3 ofs = p_aabb.position + half_extents;
-
-	Vector3 sup = Vector3(
-			(perp.x > 0) ? -half_extents.x : half_extents.x,
-			(perp.y > 0) ? -half_extents.y : half_extents.y,
-			(perp.z > 0) ? -half_extents.z : half_extents.z);
-
-	real_t d = perp.dot(vertex[0]);
-	real_t dist_a = perp.dot(ofs + sup) - d;
-	real_t dist_b = perp.dot(ofs - sup) - d;
-
-	if (dist_a * dist_b > 0) {
-		return false; //does not intersect the plane
-	}
-
-#define TEST_AXIS(m_ax) \
-	{ \
-		real_t aabb_min = p_aabb.position.m_ax; \
-		real_t aabb_max = p_aabb.position.m_ax + p_aabb.size.m_ax; \
-		real_t tri_min, tri_max; \
-		for (int i = 0; i < 3; i++) { \
-			if (i == 0 || vertex[i].m_ax > tri_max) \
-				tri_max = vertex[i].m_ax; \
-			if (i == 0 || vertex[i].m_ax < tri_min) \
-				tri_min = vertex[i].m_ax; \
-		} \
-\
-		if (tri_max < aabb_min || aabb_max < tri_min) \
-			return false; \
-	}
-
-	TEST_AXIS(x);
-	TEST_AXIS(y);
-	TEST_AXIS(z);
-
-#undef TEST_AXIS
-
-	const Vector3 edge_norms[3] = {
-		vertex[0] - vertex[1],
-		vertex[1] - vertex[2],
-		vertex[2] - vertex[0],
-	};
-
-	for (int i = 0; i < 12; i++) {
-		Vector3 from, to;
-		switch (i) {
-			case 0: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z);
-			} break;
-			case 1: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z);
-			} break;
-			case 2: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-
-			} break;
-			case 3: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-
-			} break;
-			case 4: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-			} break;
-			case 5: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-			} break;
-			case 6: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-
-			} break;
-			case 7: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-
-			} break;
-			case 8: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-
-			} break;
-			case 9: {
-				from = Vector3(p_aabb.position.x, p_aabb.position.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-
-			} break;
-			case 10: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z);
-
-			} break;
-			case 11: {
-				from = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y, p_aabb.position.z + p_aabb.size.z);
-				to = Vector3(p_aabb.position.x + p_aabb.size.x, p_aabb.position.y + p_aabb.size.y, p_aabb.position.z + p_aabb.size.z);
-
-			} break;
-		}
-
-		Vector3 e1 = from - to;
-		for (int j = 0; j < 3; j++) {
-			Vector3 e2 = edge_norms[j];
-
-			Vector3 axis = vec3_cross(e1, e2);
-
-			if (axis.length_squared() < 0.0001f) {
-				continue; // coplanar
-			}
-			//axis.normalize();
-
-			Vector3 sup2 = Vector3(
-					(axis.x > 0) ? -half_extents.x : half_extents.x,
-					(axis.y > 0) ? -half_extents.y : half_extents.y,
-					(axis.z > 0) ? -half_extents.z : half_extents.z);
-
-			real_t maxB = axis.dot(ofs + sup2);
-			real_t minB = axis.dot(ofs - sup2);
-			if (minB > maxB) {
-				SWAP(maxB, minB);
-			}
-
-			real_t minT = 1e20, maxT = -1e20;
-			for (int k = 0; k < 3; k++) {
-				real_t vert_d = axis.dot(vertex[k]);
-
-				if (vert_d > maxT) {
-					maxT = vert_d;
-				}
-
-				if (vert_d < minT) {
-					minT = vert_d;
-				}
-			}
-
-			if (maxB < minT || maxT < minB) {
-				return false;
-			}
-		}
-	}
-	return true;
+	return godot_face3_intersects_aabb2(this, &p_aabb);
 }
 
 template <>
 struct is_zero_constructible<Face3> : std::true_type {};
+
+static_assert(sizeof(Face3) == 9 * sizeof(real_t), "Face3 ABI mismatch");
+static_assert(alignof(Face3) == alignof(real_t), "Face3 alignment mismatch");
+static_assert(offsetof(Face3, vertex) == 0, "Face3 vertex offset mismatch");

@@ -17,7 +17,7 @@ mm_file_names = list(map(lambda f: f.name, mm_files))
 env_ios = env.Clone()
 
 # Configure Swift builder
-additional_swift_file_names = ["../../drivers/apple_embedded/godot_swiftui_view_controller.swift"]
+additional_swift_file_names = ["../../drivers/apple_embedded/rustydot_swiftui_view_controller.swift"]
 apple_platform = env["APPLE_PLATFORM"]
 sdk_path = env["APPLE_SDK_PATH"]
 current_path = Dir(".").abspath
@@ -43,7 +43,7 @@ if "LIBS_EXTERNAL" in env_ios:
 env_ios.Depends(ios_lib, env_ios["SWIFT_OBJC_HEADER_TARGET"])
 
 combine_command = env_ios.CommandNoCache(
-    "#bin/libgodot" + env_ios["LIBSUFFIX"], [ios_lib] + env_ios["LIBS"], env.Run(combine_libs_apple_embedded)
+    "#bin/librustydot" + env_ios["LIBSUFFIX"], [ios_lib] + env_ios["LIBS"], env.Run(combine_libs_apple_embedded)
 )
 
 if env["generate_bundle"]:

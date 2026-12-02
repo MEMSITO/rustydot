@@ -2,9 +2,11 @@
 /*  asset_library_editor_plugin.cpp                                       */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -1566,10 +1568,7 @@ void EditorAssetLibrary::_search(int p_page) {
 	args += "&sort=" + String(sort_key[sort->get_selected()]);
 
 	if (!EDITOR_GET("asset_store/show_incompatible_assets")) {
-		args += "&compatibility=" + itos(GODOT_VERSION_MAJOR) + "." + itos(GODOT_VERSION_MINOR);
-		if (GODOT_VERSION_PATCH > 0) {
-			args += "." + itos(GODOT_VERSION_PATCH);
-		}
+		args += "&compatibility=4.8";
 	}
 
 	if (!licenses_all_toggled) {
@@ -2031,7 +2030,7 @@ void EditorAssetLibrary::_http_request_completed(int p_status, int p_code, const
 			}
 
 			bool show_incompat_assets = EDITOR_GET("asset_store/show_incompatible_assets");
-			LocalVector<int> engine_version = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
+			LocalVector<int> engine_version = { 4, 8, 0 };
 			for (const Dictionary d : (Array)dt) {
 				ERR_FAIL_COND(!d.has("download_url"));
 				ERR_FAIL_COND(!d.has("version"));

@@ -2,9 +2,11 @@
 /*  editor_internal_calls.cpp                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -30,8 +32,8 @@
 
 #include "editor_internal_calls.h"
 
-#include "../godotsharp_dirs.h"
 #include "../interop_types.h"
+#include "../rustydotsharp_dirs.h"
 #include "../utils/path_utils.h"
 #include "code_completion.h"
 
@@ -157,7 +159,7 @@ bool godot_icall_Internal_IsAssembliesReloadingNeeded() {
 
 void godot_icall_Internal_ReloadAssemblies() {
 #ifdef GD_MONO_HOT_RELOAD
-	callable_mp(MonoBind::GodotSharp::get_singleton(), &MonoBind::GodotSharp::reload_assemblies).call_deferred();
+	callable_mp(MonoBind::RustydotSharp::get_singleton(), &MonoBind::RustydotSharp::reload_assemblies).call_deferred();
 #endif
 }
 
@@ -260,7 +262,7 @@ bool godot_icall_Utils_OS_UnixFileHasExecutableAccess(const godot_string *p_file
 #endif
 
 // The order in this array must match the declaration order of
-// the methods in 'GodotTools/Internals/Internal.cs'.
+// the methods in 'RustydotTools/Internals/Internal.cs'.
 static const void *unmanaged_callbacks[]{
 	(void *)godot_icall_GodotSharpDirs_ResMetadataDir,
 	(void *)godot_icall_GodotSharpDirs_MonoUserDir,

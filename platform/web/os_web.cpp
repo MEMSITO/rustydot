@@ -2,9 +2,11 @@
 /*  os_web.cpp                                                            */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -32,10 +34,10 @@
 
 #include "api/javascript_bridge_singleton.h"
 #include "display_server_web.h"
-#include "godot_js.h"
 #include "ip_web.h"
 #include "net_socket_web.h"
 #include "remote_debugger_peer_messageport.h"
+#include "rustydot_js.h"
 
 #include "core/debugger/engine_debugger.h"
 #include "core/io/file_access.h"

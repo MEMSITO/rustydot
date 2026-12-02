@@ -2,9 +2,11 @@
 /*  scene_cache.cpp                                                       */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -30,7 +32,7 @@
 
 #include "scene_cache.h"
 
-#include "godot_lsp.h"
+#include "rustydot_lsp.h"
 
 #include "core/io/resource_loader.h"
 #include "editor/file_system/editor_file_system.h"

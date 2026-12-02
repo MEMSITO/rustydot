@@ -20,6 +20,26 @@ dependencies {
 
 def pathToRootDir = "../../../../"
 
+// OpenXR and existing Android plugins link against the Godot JVM class names.
+// Stage Java sources with the basenames that javac requires for public types.
+def androidApiJavaSources = layout.buildDirectory.dir("generated/android-api-java")
+def stageAndroidApiJava = tasks.register("stageAndroidApiJava", Sync) {
+    from("src/main/java") {
+        include "**/*.java"
+        rename { String filename -> filename.replace("Rustydot", "Godot") }
+    }
+    into(androidApiJavaSources)
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(stageAndroidApiJava)
+}
+
+kotlin.sourceSets.configureEach {
+    if (name == "main") {
+        kotlin.srcDir("src/main/java")
+    }
+}
+
 android {
     compileSdkVersion versions.compileSdk
     buildToolsVersion versions.buildTools
@@ -72,6 +92,7 @@ android {
     }
 
     sourceSets {
+        main.java.setSrcDirs([androidApiJavaSources])
         debug.jniLibs.srcDirs = ['libs/debug']
         release.jniLibs.srcDirs = ['libs/release']
 
@@ -117,7 +138,7 @@ android {
         // Update the name of the generated library
         def outputSuffix = "${sconsTarget}"
         variant.outputs.all { output ->
-            output.outputFileName = "godot-lib.${outputSuffix}.aar"
+            output.outputFileName = "rustydot-lib.${outputSuffix}.aar"
         }
 
         // Find scons' executable path

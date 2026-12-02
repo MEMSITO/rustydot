@@ -2,9 +2,11 @@
 /*  geometry_3d.h                                                         */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -37,316 +39,55 @@
 #include "core/templates/local_vector.h"
 #include "core/templates/vector.h"
 
+#include <cstddef>
+#include <cstdint>
+
+// C ABI implemented by rustydot_math. Required inputs are borrowed; outputs stay caller-owned.
+extern "C" {
+size_t godot_geometry_3d_clip_polygon(const Vector3 *points, size_t len, const Plane *plane, real_t epsilon, Vector3 *out, size_t capacity);
+void godot_geometry_3d_generate_edf(const bool *voxels, size_t len, int32_t x, int32_t y, int32_t z, bool negative, uint32_t *out);
+void godot_geometry_3d_generate_sdf8(const uint32_t *positive, const uint32_t *negative, size_t len, int8_t *out);
+void godot_geometry_3d_get_closest_point_to_segment(const Vector3 *p_point, const Vector3 *p_segment_a, const Vector3 *p_segment_b, Vector3 *out);
+void godot_geometry_3d_get_closest_point_to_segment_uncapped(const Vector3 *p_point, const Vector3 *p_segment_a, const Vector3 *p_segment_b, Vector3 *out);
+bool godot_geometry_3d_ray_intersects_triangle(const Vector3 *p_from, const Vector3 *p_dir, const Vector3 *p_v0, const Vector3 *p_v1, const Vector3 *p_v2, Vector3 *r_res);
+bool godot_geometry_3d_segment_intersects_triangle(const Vector3 *p_from, const Vector3 *p_to, const Vector3 *p_v0, const Vector3 *p_v1, const Vector3 *p_v2, Vector3 *r_res);
+bool godot_geometry_3d_segment_intersects_sphere(const Vector3 *p_from, const Vector3 *p_to, const Vector3 *p_sphere_pos, real_t p_sphere_radius, Vector3 *r_res, Vector3 *r_norm);
+bool godot_geometry_3d_point_in_projected_triangle(const Vector3 *p_point, const Vector3 *p_v1, const Vector3 *p_v2, const Vector3 *p_v3);
+void godot_geometry_3d_triangle_get_barycentric_coords(const Vector3 *p_a, const Vector3 *p_b, const Vector3 *p_c, const Vector3 *p_pos, Vector3 *out);
+void godot_geometry_3d_get_closest_points_between_segments(const Vector3 *p_p0, const Vector3 *p_p1, const Vector3 *p_q0, const Vector3 *p_q1, Vector3 *r_ps, Vector3 *r_qt);
+bool godot_geometry_3d_segment_intersects_cylinder(const Vector3 *p_from, const Vector3 *p_to, real_t p_height, real_t p_radius, Vector3 *r_res, Vector3 *r_norm, int32_t p_cylinder_axis);
+bool godot_geometry_3d_segment_intersects_convex(const Vector3 *p_from, const Vector3 *p_to, const Plane *p_planes, int32_t p_plane_count, Vector3 *r_res, Vector3 *r_norm);
+bool godot_geometry_3d_triangle_sphere_intersection_test(const Vector3 *p_triangle_a, const Vector3 *p_triangle_b, const Vector3 *p_triangle_c, const Vector3 *p_normal, const Vector3 *p_sphere_pos, real_t p_sphere_radius, Vector3 *r_triangle_contact, Vector3 *r_sphere_contact);
+}
+
 namespace Geometry3D {
 void get_closest_points_between_segments(const Vector3 &p_p0, const Vector3 &p_p1, const Vector3 &p_q0, const Vector3 &p_q1, Vector3 &r_ps, Vector3 &r_qt);
 real_t get_closest_distance_between_segments(const Vector3 &p_p0, const Vector3 &p_p1, const Vector3 &p_q0, const Vector3 &p_q1);
 
 inline bool ray_intersects_triangle(const Vector3 &p_from, const Vector3 &p_dir, const Vector3 &p_v0, const Vector3 &p_v1, const Vector3 &p_v2, Vector3 *r_res = nullptr) {
-	Vector3 e1 = p_v1 - p_v0;
-	Vector3 e2 = p_v2 - p_v0;
-	Vector3 h = p_dir.cross(e2);
-	real_t a = e1.dot(h);
-	if (Math::is_zero_approx(a)) { // Parallel test.
-		return false;
-	}
-
-	real_t f = 1.0f / a;
-
-	Vector3 s = p_from - p_v0;
-	real_t u = f * s.dot(h);
-
-	if ((u < 0.0f) || (u > 1.0f)) {
-		return false;
-	}
-
-	Vector3 q = s.cross(e1);
-
-	real_t v = f * p_dir.dot(q);
-
-	if ((v < 0.0f) || (u + v > 1.0f)) {
-		return false;
-	}
-
-	// At this stage we can compute t to find out where
-	// the intersection point is on the line.
-	real_t t = f * e2.dot(q);
-
-	if (t > 0.00001f) { // ray intersection
-		if (r_res) {
-			*r_res = p_from + p_dir * t;
-		}
-		return true;
-	} else { // This means that there is a line intersection but not a ray intersection.
-		return false;
-	}
+	return godot_geometry_3d_ray_intersects_triangle(&p_from, &p_dir, &p_v0, &p_v1, &p_v2, r_res);
 }
 
 inline bool segment_intersects_triangle(const Vector3 &p_from, const Vector3 &p_to, const Vector3 &p_v0, const Vector3 &p_v1, const Vector3 &p_v2, Vector3 *r_res = nullptr) {
-	Vector3 rel = p_to - p_from;
-	Vector3 e1 = p_v1 - p_v0;
-	Vector3 e2 = p_v2 - p_v0;
-	Vector3 h = rel.cross(e2);
-	real_t a = e1.dot(h);
-	if (Math::is_zero_approx(a)) { // Parallel test.
-		return false;
-	}
-
-	real_t f = 1.0f / a;
-
-	Vector3 s = p_from - p_v0;
-	real_t u = f * s.dot(h);
-
-	if ((u < 0.0f) || (u > 1.0f)) {
-		return false;
-	}
-
-	Vector3 q = s.cross(e1);
-
-	real_t v = f * rel.dot(q);
-
-	if ((v < 0.0f) || (u + v > 1.0f)) {
-		return false;
-	}
-
-	// At this stage we can compute t to find out where
-	// the intersection point is on the line.
-	real_t t = f * e2.dot(q);
-
-	if (t > (real_t)CMP_EPSILON && t <= 1.0f) { // Ray intersection.
-		if (r_res) {
-			*r_res = p_from + rel * t;
-		}
-		return true;
-	} else { // This means that there is a line intersection but not a ray intersection.
-		return false;
-	}
+	return godot_geometry_3d_segment_intersects_triangle(&p_from, &p_to, &p_v0, &p_v1, &p_v2, r_res);
 }
 
 inline bool segment_intersects_sphere(const Vector3 &p_from, const Vector3 &p_to, const Vector3 &p_sphere_pos, real_t p_sphere_radius, Vector3 *r_res = nullptr, Vector3 *r_norm = nullptr) {
-	Vector3 sphere_pos = p_sphere_pos - p_from;
-	Vector3 rel = (p_to - p_from);
-	real_t rel_l = rel.length();
-	if (rel_l < (real_t)CMP_EPSILON) {
-		return false; // Both points are the same.
-	}
-	Vector3 normal = rel / rel_l;
-
-	real_t sphere_d = normal.dot(sphere_pos);
-
-	real_t ray_distance = sphere_pos.distance_to(normal * sphere_d);
-
-	if (ray_distance >= p_sphere_radius) {
-		return false;
-	}
-
-	real_t inters_d2 = p_sphere_radius * p_sphere_radius - ray_distance * ray_distance;
-	real_t inters_d = sphere_d;
-
-	if (inters_d2 >= (real_t)CMP_EPSILON) {
-		inters_d -= Math::sqrt(inters_d2);
-	}
-
-	// Check in segment.
-	if (inters_d < 0 || inters_d > rel_l) {
-		return false;
-	}
-
-	Vector3 result = p_from + normal * inters_d;
-
-	if (r_res) {
-		*r_res = result;
-	}
-	if (r_norm) {
-		*r_norm = (result - p_sphere_pos).normalized();
-	}
-
-	return true;
+	return godot_geometry_3d_segment_intersects_sphere(&p_from, &p_to, &p_sphere_pos, p_sphere_radius, r_res, r_norm);
 }
 
 inline bool segment_intersects_cylinder(const Vector3 &p_from, const Vector3 &p_to, real_t p_height, real_t p_radius, Vector3 *r_res = nullptr, Vector3 *r_norm = nullptr, int p_cylinder_axis = 2) {
-	Vector3 rel = (p_to - p_from);
-	real_t rel_l = rel.length();
-	if (rel_l < (real_t)CMP_EPSILON) {
-		return false; // Both points are the same.
-	}
-
-	ERR_FAIL_COND_V(p_cylinder_axis < 0, false);
-	ERR_FAIL_COND_V(p_cylinder_axis > 2, false);
-	Vector3 cylinder_axis;
-	cylinder_axis[p_cylinder_axis] = 1.0f;
-
-	// First check if they are parallel.
-	Vector3 normal = (rel / rel_l);
-	Vector3 crs = normal.cross(cylinder_axis);
-	real_t crs_l = crs.length();
-
-	Vector3 axis_dir;
-
-	if (crs_l < (real_t)CMP_EPSILON) {
-		Vector3 side_axis;
-		side_axis[(p_cylinder_axis + 1) % 3] = 1.0f; // Any side axis OK.
-		axis_dir = side_axis;
-	} else {
-		axis_dir = crs / crs_l;
-	}
-
-	real_t dist = axis_dir.dot(p_from);
-
-	if (dist >= p_radius) {
-		return false; // Too far away.
-	}
-
-	// Convert to 2D.
-	real_t w2 = p_radius * p_radius - dist * dist;
-	if (w2 < (real_t)CMP_EPSILON) {
-		return false; // Avoid numerical error.
-	}
-	Size2 size(Math::sqrt(w2), p_height * 0.5f);
-
-	Vector3 side_dir = axis_dir.cross(cylinder_axis).normalized();
-
-	Vector2 from2D(side_dir.dot(p_from), p_from[p_cylinder_axis]);
-	Vector2 to2D(side_dir.dot(p_to), p_to[p_cylinder_axis]);
-
-	real_t min = 0, max = 1;
-
-	int axis = -1;
-
-	for (int i = 0; i < 2; i++) {
-		real_t seg_from = from2D[i];
-		real_t seg_to = to2D[i];
-		real_t box_begin = -size[i];
-		real_t box_end = size[i];
-		real_t cmin, cmax;
-
-		if (seg_from < seg_to) {
-			if (seg_from > box_end || seg_to < box_begin) {
-				return false;
-			}
-			real_t length = seg_to - seg_from;
-			cmin = (seg_from < box_begin) ? ((box_begin - seg_from) / length) : 0;
-			cmax = (seg_to > box_end) ? ((box_end - seg_from) / length) : 1;
-
-		} else {
-			if (seg_to > box_end || seg_from < box_begin) {
-				return false;
-			}
-			real_t length = seg_to - seg_from;
-			cmin = (seg_from > box_end) ? (box_end - seg_from) / length : 0;
-			cmax = (seg_to < box_begin) ? (box_begin - seg_from) / length : 1;
-		}
-
-		if (cmin > min) {
-			min = cmin;
-			axis = i;
-		}
-		if (cmax < max) {
-			max = cmax;
-		}
-		if (max < min) {
-			return false;
-		}
-	}
-
-	// Convert to 3D again.
-	Vector3 result = p_from + (rel * min);
-	Vector3 res_normal = result;
-
-	if (axis == 0) {
-		res_normal[p_cylinder_axis] = 0;
-	} else {
-		int axis_side = (p_cylinder_axis + 1) % 3;
-		res_normal[axis_side] = 0;
-		axis_side = (axis_side + 1) % 3;
-		res_normal[axis_side] = 0;
-	}
-
-	res_normal.normalize();
-
-	if (r_res) {
-		*r_res = result;
-	}
-	if (r_norm) {
-		*r_norm = res_normal;
-	}
-
-	return true;
+	return godot_geometry_3d_segment_intersects_cylinder(&p_from, &p_to, p_height, p_radius, r_res, r_norm, p_cylinder_axis);
 }
 
 inline bool segment_intersects_convex(const Vector3 &p_from, const Vector3 &p_to, const Plane *p_planes, int p_plane_count, Vector3 *r_res, Vector3 *r_norm) {
-	real_t min = -1e20, max = 1e20;
-
-	Vector3 rel = p_to - p_from;
-	real_t rel_l = rel.length();
-
-	if (rel_l < (real_t)CMP_EPSILON) {
-		return false;
-	}
-
-	Vector3 dir = rel / rel_l;
-
-	int min_index = -1;
-
-	for (int i = 0; i < p_plane_count; i++) {
-		const Plane &p = p_planes[i];
-
-		real_t den = p.normal.dot(dir);
-
-		if (Math::abs(den) <= (real_t)CMP_EPSILON) {
-			if (p.is_point_over(p_from)) {
-				// Separating plane.
-				return false;
-			}
-			continue; // Ignore parallel plane.
-		}
-
-		real_t dist = -p.distance_to(p_from) / den;
-
-		if (den > 0) {
-			// Backwards facing plane.
-			if (dist < max) {
-				max = dist;
-			}
-		} else {
-			// Front facing plane.
-			if (dist > min) {
-				min = dist;
-				min_index = i;
-			}
-		}
-	}
-
-	if (max <= min || min < 0 || min > rel_l || min_index == -1) { // Exit conditions.
-		return false; // No intersection.
-	}
-
-	if (r_res) {
-		*r_res = p_from + dir * min;
-	}
-	if (r_norm) {
-		*r_norm = p_planes[min_index].normal;
-	}
-
-	return true;
+	return godot_geometry_3d_segment_intersects_convex(&p_from, &p_to, p_planes, p_plane_count, r_res, r_norm);
 }
 
 inline Vector3 get_closest_point_to_segment(const Vector3 &p_point, const Vector3 &p_segment_a, const Vector3 &p_segment_b) {
-	Vector3 p = p_point - p_segment_a;
-	Vector3 n = p_segment_b - p_segment_a;
-	real_t l2 = n.length_squared();
-	if (l2 < 1e-20f) {
-		return p_segment_a; // Both points are the same, just give any.
-	}
-
-	real_t d = n.dot(p) / l2;
-
-	if (d <= 0.0f) {
-		return p_segment_a; // Before first point.
-	} else if (d >= 1.0f) {
-		return p_segment_b; // After first point.
-	} else {
-		return p_segment_a + n * d; // Inside.
-	}
+	Vector3 out;
+	godot_geometry_3d_get_closest_point_to_segment(&p_point, &p_segment_a, &p_segment_b, &out);
+	return out;
 }
 
 #ifndef DISABLE_DEPRECATED
@@ -356,16 +97,9 @@ inline Vector3 get_closest_point_to_segment(const Vector3 &p_point, const Vector
 #endif // DISABLE_DEPRECATED
 
 inline Vector3 get_closest_point_to_segment_uncapped(const Vector3 &p_point, const Vector3 &p_segment_a, const Vector3 &p_segment_b) {
-	Vector3 p = p_point - p_segment_a;
-	Vector3 n = p_segment_b - p_segment_a;
-	real_t l2 = n.length_squared();
-	if (l2 < 1e-20f) {
-		return p_segment_a; // Both points are the same, just give any.
-	}
-
-	real_t d = n.dot(p) / l2;
-
-	return p_segment_a + n * d; // Inside.
+	Vector3 out;
+	godot_geometry_3d_get_closest_point_to_segment_uncapped(&p_point, &p_segment_a, &p_segment_b, &out);
+	return out;
 }
 
 #ifndef DISABLE_DEPRECATED
@@ -375,105 +109,11 @@ inline Vector3 get_closest_point_to_segment_uncapped(const Vector3 &p_point, con
 #endif // DISABLE_DEPRECATED
 
 inline bool point_in_projected_triangle(const Vector3 &p_point, const Vector3 &p_v1, const Vector3 &p_v2, const Vector3 &p_v3) {
-	Vector3 face_n = (p_v1 - p_v3).cross(p_v1 - p_v2);
-
-	Vector3 n1 = (p_point - p_v3).cross(p_point - p_v2);
-
-	if (face_n.dot(n1) < 0) {
-		return false;
-	}
-
-	Vector3 n2 = (p_v1 - p_v3).cross(p_v1 - p_point);
-
-	if (face_n.dot(n2) < 0) {
-		return false;
-	}
-
-	Vector3 n3 = (p_v1 - p_point).cross(p_v1 - p_v2);
-
-	if (face_n.dot(n3) < 0) {
-		return false;
-	}
-
-	return true;
+	return godot_geometry_3d_point_in_projected_triangle(&p_point, &p_v1, &p_v2, &p_v3);
 }
 
 inline bool triangle_sphere_intersection_test(const Vector3 &p_triangle_a, const Vector3 &p_triangle_b, const Vector3 &p_triangle_c, const Vector3 &p_normal, const Vector3 &p_sphere_pos, real_t p_sphere_radius, Vector3 &r_triangle_contact, Vector3 &r_sphere_contact) {
-	real_t d = p_normal.dot(p_sphere_pos) - p_normal.dot(p_triangle_a);
-
-	if (d > p_sphere_radius || d < -p_sphere_radius) {
-		// Not touching the plane of the face, return.
-		return false;
-	}
-
-	Vector3 contact = p_sphere_pos - (p_normal * d);
-
-	/** 2nd) TEST INSIDE TRIANGLE **/
-
-	if (Geometry3D::point_in_projected_triangle(contact, p_triangle_a, p_triangle_b, p_triangle_c)) {
-		r_triangle_contact = contact;
-		r_sphere_contact = p_sphere_pos - p_normal * p_sphere_radius;
-		//printf("solved inside triangle\n");
-		return true;
-	}
-
-	/** 3rd TEST INSIDE EDGE CYLINDERS **/
-
-	const Vector3 verts[4] = { p_triangle_a, p_triangle_b, p_triangle_c, p_triangle_a }; // for() friendly
-
-	for (int i = 0; i < 3; i++) {
-		// Check edge cylinder.
-
-		Vector3 n1 = verts[i] - verts[i + 1];
-		Vector3 n2 = p_sphere_pos - verts[i + 1];
-
-		///@TODO Maybe discard by range here to make the algorithm quicker.
-
-		// Check point within cylinder radius.
-		Vector3 axis = n1.cross(n2).cross(n1);
-		axis.normalize();
-
-		real_t ad = axis.dot(n2);
-
-		if (Math::abs(ad) > p_sphere_radius) {
-			// No chance with this edge, too far away.
-			continue;
-		}
-
-		// Check point within edge capsule cylinder.
-		/** 4th TEST INSIDE EDGE POINTS **/
-
-		real_t sphere_at = n1.dot(n2);
-
-		if (sphere_at >= 0 && sphere_at < n1.dot(n1)) {
-			r_triangle_contact = p_sphere_pos - axis * (axis.dot(n2));
-			r_sphere_contact = p_sphere_pos - axis * p_sphere_radius;
-			// Point inside here.
-			return true;
-		}
-
-		real_t r2 = p_sphere_radius * p_sphere_radius;
-
-		if (n2.length_squared() < r2) {
-			Vector3 n = (p_sphere_pos - verts[i + 1]).normalized();
-
-			r_triangle_contact = verts[i + 1];
-			r_sphere_contact = p_sphere_pos - n * p_sphere_radius;
-			return true;
-		}
-
-		if (n2.distance_squared_to(n1) < r2) {
-			Vector3 n = (p_sphere_pos - verts[i]).normalized();
-
-			r_triangle_contact = verts[i];
-			r_sphere_contact = p_sphere_pos - n * p_sphere_radius;
-			return true;
-		}
-
-		break; // It's pointless to continue at this point, so save some CPU cycles.
-	}
-
-	return false;
+	return godot_geometry_3d_triangle_sphere_intersection_test(&p_triangle_a, &p_triangle_b, &p_triangle_c, &p_normal, &p_sphere_pos, p_sphere_radius, &r_triangle_contact, &r_sphere_contact);
 }
 
 #ifndef DISABLE_DEPRECATED
@@ -483,74 +123,16 @@ inline bool triangle_sphere_intersection_test(const Vector3 *p_triangle, const V
 #endif // DISABLE_DEPRECATED
 
 inline Vector<Vector3> clip_polygon(const Vector<Vector3> &p_polygon, const Plane &p_plane) {
-	enum LocationCache {
-		LOC_INSIDE = 1,
-		LOC_BOUNDARY = 0,
-		LOC_OUTSIDE = -1
-	};
-
 	if (p_polygon.is_empty()) {
 		return p_polygon;
 	}
-
-	int *location_cache = (int *)alloca(sizeof(int) * p_polygon.size());
-	int inside_count = 0;
-	int outside_count = 0;
-
-	for (int a = 0; a < p_polygon.size(); a++) {
-		real_t dist = p_plane.distance_to(p_polygon[a]);
-		if (dist < (real_t)-CMP_POINT_IN_PLANE_EPSILON) {
-			location_cache[a] = LOC_INSIDE;
-			inside_count++;
-		} else {
-			if (dist > (real_t)CMP_POINT_IN_PLANE_EPSILON) {
-				location_cache[a] = LOC_OUTSIDE;
-				outside_count++;
-			} else {
-				location_cache[a] = LOC_BOUNDARY;
-			}
-		}
-	}
-
-	if (outside_count == 0) {
-		return p_polygon; // No changes.
-	} else if (inside_count == 0) {
-		return Vector<Vector3>(); // Empty.
-	}
-
-	long previous = p_polygon.size() - 1;
 	Vector<Vector3> clipped;
-
-	for (int index = 0; index < p_polygon.size(); index++) {
-		int loc = location_cache[index];
-		if (loc == LOC_OUTSIDE) {
-			if (location_cache[previous] == LOC_INSIDE) {
-				const Vector3 &v1 = p_polygon[previous];
-				const Vector3 &v2 = p_polygon[index];
-
-				Vector3 segment = v1 - v2;
-				real_t den = p_plane.normal.dot(segment);
-				real_t dist = p_plane.distance_to(v1) / den;
-				dist = -dist;
-				clipped.push_back(v1 + segment * dist);
-			}
-		} else {
-			const Vector3 &v1 = p_polygon[index];
-			if ((loc == LOC_INSIDE) && (location_cache[previous] == LOC_OUTSIDE)) {
-				const Vector3 &v2 = p_polygon[previous];
-				Vector3 segment = v1 - v2;
-				real_t den = p_plane.normal.dot(segment);
-				real_t dist = p_plane.distance_to(v1) / den;
-				dist = -dist;
-				clipped.push_back(v1 + segment * dist);
-			}
-
-			clipped.push_back(v1);
-		}
-
-		previous = index;
+	ERR_FAIL_COND_V(p_polygon.size() > INT32_MAX / 2, clipped);
+	if (clipped.resize(p_polygon.size() * 2) != OK) {
+		return Vector<Vector3>();
 	}
-
+	const size_t count = godot_geometry_3d_clip_polygon(p_polygon.ptr(), p_polygon.size(), &p_plane, (real_t)CMP_POINT_IN_PLANE_EPSILON, clipped.ptrw(), clipped.size());
+	clipped.resize(count);
 	return clipped;
 }
 
@@ -811,23 +393,9 @@ Vector<uint32_t> generate_edf(const Vector<bool> &p_voxels, const Vector3i &p_si
 Vector<int8_t> generate_sdf8(const Vector<uint32_t> &p_positive, const Vector<uint32_t> &p_negative);
 
 inline Vector3 triangle_get_barycentric_coords(const Vector3 &p_a, const Vector3 &p_b, const Vector3 &p_c, const Vector3 &p_pos) {
-	const Vector3 v0 = p_b - p_a;
-	const Vector3 v1 = p_c - p_a;
-	const Vector3 v2 = p_pos - p_a;
-
-	const real_t d00 = v0.dot(v0);
-	const real_t d01 = v0.dot(v1);
-	const real_t d11 = v1.dot(v1);
-	const real_t d20 = v2.dot(v0);
-	const real_t d21 = v2.dot(v1);
-	const real_t denom = (d00 * d11 - d01 * d01);
-	if (denom == 0) {
-		return Vector3(); //invalid triangle, return empty
-	}
-	const real_t v = (d11 * d20 - d01 * d21) / denom;
-	const real_t w = (d00 * d21 - d01 * d20) / denom;
-	const real_t u = 1.0f - v - w;
-	return Vector3(u, v, w);
+	Vector3 out;
+	godot_geometry_3d_triangle_get_barycentric_coords(&p_a, &p_b, &p_c, &p_pos, &out);
+	return out;
 }
 
 inline Color tetrahedron_get_barycentric_coords(const Vector3 &p_a, const Vector3 &p_b, const Vector3 &p_c, const Vector3 &p_d, const Vector3 &p_pos) {

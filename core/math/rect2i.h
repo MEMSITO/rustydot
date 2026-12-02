@@ -2,9 +2,11 @@
 /*  rect2i.h                                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -37,6 +39,19 @@
 class String;
 struct Rect2;
 
+struct Rect2i;
+
+// C ABI implemented by the Rust rustydot_math crate.
+extern "C" {
+bool godot_rect2i_intersects(const Rect2i *self, const Rect2i *other);
+bool godot_rect2i_encloses(const Rect2i *self, const Rect2i *other);
+void godot_rect2i_intersection(const Rect2i *self, const Rect2i *other, Rect2i *out);
+void godot_rect2i_merge(const Rect2i *self, const Rect2i *other, Rect2i *out);
+bool godot_rect2i_has_point(const Rect2i *self, const Vector2i *point);
+void godot_rect2i_grow_individual(const Rect2i *self, int left, int top, int right, int bottom, Rect2i *out);
+void godot_rect2i_expand_to(Rect2i *self, const Vector2i *point);
+}
+
 struct [[nodiscard]] Rect2i {
 	Point2i position;
 	Size2i size;
@@ -50,99 +65,19 @@ struct [[nodiscard]] Rect2i {
 
 	_FORCE_INLINE_ Vector2i get_center() const { return position + (size / 2); }
 
-	inline bool intersects(const Rect2i &p_rect) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size.");
-		}
-#endif
-		if (position.x >= (p_rect.position.x + p_rect.size.width)) {
-			return false;
-		}
-		if ((position.x + size.width) <= p_rect.position.x) {
-			return false;
-		}
-		if (position.y >= (p_rect.position.y + p_rect.size.height)) {
-			return false;
-		}
-		if ((position.y + size.height) <= p_rect.position.y) {
-			return false;
-		}
+	bool intersects(const Rect2i &p_rect) const;
 
-		return true;
-	}
-
-	inline bool encloses(const Rect2i &p_rect) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size.");
-		}
-#endif
-		return (p_rect.position.x >= position.x) && (p_rect.position.y >= position.y) &&
-				((p_rect.position.x + p_rect.size.x) <= (position.x + size.x)) &&
-				((p_rect.position.y + p_rect.size.y) <= (position.y + size.y));
-	}
+	bool encloses(const Rect2i &p_rect) const;
 
 	_FORCE_INLINE_ bool has_area() const {
 		return size.x > 0 && size.y > 0;
 	}
 
 	// Returns the intersection between two Rect2is or an empty Rect2i if there is no intersection.
-	inline Rect2i intersection(const Rect2i &p_rect) const {
-		Rect2i new_rect = p_rect;
+	Rect2i intersection(const Rect2i &p_rect) const;
 
-		if (!intersects(new_rect)) {
-			return Rect2i();
-		}
-
-		new_rect.position = p_rect.position.max(position);
-
-		Point2i p_rect_end = p_rect.position + p_rect.size;
-		Point2i end = position + size;
-
-		new_rect.size = p_rect_end.min(end) - new_rect.position;
-
-		return new_rect;
-	}
-
-	inline Rect2i merge(const Rect2i &p_rect) const { ///< return a merged rect
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0 || p_rect.size.x < 0 || p_rect.size.y < 0)) {
-			ERR_PRINT("Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size.");
-		}
-#endif
-		Rect2i new_rect;
-
-		new_rect.position = p_rect.position.min(position);
-
-		new_rect.size = (p_rect.position + p_rect.size).max(position + size);
-
-		new_rect.size = new_rect.size - new_rect.position; // Make relative again.
-
-		return new_rect;
-	}
-	bool has_point(const Point2i &p_point) const {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0)) {
-			ERR_PRINT("Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size.");
-		}
-#endif
-		if (p_point.x < position.x) {
-			return false;
-		}
-		if (p_point.y < position.y) {
-			return false;
-		}
-
-		if (p_point.x >= (position.x + size.x)) {
-			return false;
-		}
-		if (p_point.y >= (position.y + size.y)) {
-			return false;
-		}
-
-		return true;
-	}
+	Rect2i merge(const Rect2i &p_rect) const;
+	bool has_point(const Point2i &p_point) const;
 
 	constexpr bool operator==(const Rect2i &p_rect) const { return position == p_rect.position && size == p_rect.size; }
 	constexpr bool operator!=(const Rect2i &p_rect) const { return position != p_rect.position || size != p_rect.size; }
@@ -169,15 +104,7 @@ struct [[nodiscard]] Rect2i {
 		return grow_side(Side(p_side), p_amount);
 	}
 
-	inline Rect2i grow_individual(int p_left, int p_top, int p_right, int p_bottom) const {
-		Rect2i g = *this;
-		g.position.x -= p_left;
-		g.position.y -= p_top;
-		g.size.width += p_left + p_right;
-		g.size.height += p_top + p_bottom;
-
-		return g;
-	}
+	Rect2i grow_individual(int p_left, int p_top, int p_right, int p_bottom) const;
 
 	_FORCE_INLINE_ Rect2i expand(const Vector2i &p_vector) const {
 		Rect2i r = *this;
@@ -185,32 +112,7 @@ struct [[nodiscard]] Rect2i {
 		return r;
 	}
 
-	inline void expand_to(const Point2i &p_vector) {
-#ifdef MATH_CHECKS
-		if (unlikely(size.x < 0 || size.y < 0)) {
-			ERR_PRINT("Rect2i size is negative, this is not supported. Use Rect2i.abs() to get a Rect2i with a positive size.");
-		}
-#endif
-		Point2i begin = position;
-		Point2i end = position + size;
-
-		if (p_vector.x < begin.x) {
-			begin.x = p_vector.x;
-		}
-		if (p_vector.y < begin.y) {
-			begin.y = p_vector.y;
-		}
-
-		if (p_vector.x > end.x) {
-			end.x = p_vector.x;
-		}
-		if (p_vector.y > end.y) {
-			end.y = p_vector.y;
-		}
-
-		position = begin;
-		size = end - begin;
-	}
+	void expand_to(const Point2i &p_vector);
 
 	_FORCE_INLINE_ Rect2i abs() const {
 		return Rect2i(position + size.mini(0), size.abs());

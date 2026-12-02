@@ -2,9 +2,11 @@
 /*  runtime_interop.cpp                                                   */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -1582,7 +1584,7 @@ void godotsharp_initialize_marshaling_information(size_t *r_ref_count_offset, si
 #endif
 
 // The order in this array must match the declaration order of
-// the methods in 'GodotSharp/Core/NativeInterop/NativeFuncs.cs'.
+// the methods in 'RustydotSharp/Core/NativeInterop/NativeFuncs.cs'.
 static const void *unmanaged_callbacks[]{
 	(void *)godotsharp_dotnet_module_is_initialized,
 	(void *)godotsharp_initialize_marshaling_information,

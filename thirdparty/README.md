@@ -44,7 +44,7 @@ Files extracted from upstream source:
 Patches:
 
 - `0001-build-fixes.patch` ([GH-81197](https://github.com/godotengine/godot/pull/81197))
-- `0002-godot-fsr2-options.patch` ([GH-81197](https://github.com/godotengine/godot/pull/81197))
+- `0002-rustydot-fsr2-options.patch` ([GH-81197](https://github.com/godotengine/godot/pull/81197))
 - `0003-storage-format-fix.patch` ([GH-119342](https://github.com/godotengine/godot/pull/119342))
 - `0004-remove-unused-srv-binding.patch` ([GH-84976](https://github.com/godotengine/godot/pull/84976))
 - `0005-missing-force16-includes.patch` ([GH-125150](https://github.com/godotengine/godot/pull/125150))
@@ -222,21 +222,21 @@ Files extracted from upstream source:
 
 Files extracted from upstream:
 
-- All `.cpp` files listed in `modules/raycast/godot_update_embree.py`
-- All header files in the directories listed in `modules/raycast/godot_update_embree.py`
-- All config files listed in `modules/raycast/godot_update_embree.py`
+- All `.cpp` files listed in `modules/raycast/rustydot_update_embree.py`
+- All header files in the directories listed in `modules/raycast/rustydot_update_embree.py`
+- All config files listed in `modules/raycast/rustydot_update_embree.py`
 - `LICENSE.txt`
 
 Patches:
 
 - `0001-disable-exceptions.patch` ([GH-48050](https://github.com/godotengine/godot/pull/48050))
-- `0002-godot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))
+- `0002-rustydot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))
 - `0003-emscripten-nthreads.patch` ([GH-69799](https://github.com/godotengine/godot/pull/69799))
 - `0004-mingw-no-cpuidex.patch` ([GH-92488](https://github.com/godotengine/godot/pull/92488))
 - `0005-mingw-llvm-arm64.patch` ([GH-93364](https://github.com/godotengine/godot/pull/93364))
 - `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))
 
-The `modules/raycast/godot_update_embree.py` script can be used to pull the
+The `modules/raycast/rustydot_update_embree.py` script can be used to pull the
 relevant files from the latest Embree release and apply patches automatically.
 
 
@@ -251,12 +251,12 @@ Files extracted from upstream source:
 - All `.c` files in the main directory (except `unix.c` and `win32.c`)
 - The `include/enet/` folder (except `unix.h` and `win32.h`)
 - `LICENSE` file
-- Added 3 files `enet_godot.cpp`, `enet/enet_godot.h`, and `enet/enet_godot_ext.h`,
+- Added 3 files `enet_rustydot.cpp`, `enet/enet_rustydot.h`, and `enet/enet_rustydot_ext.h`,
   providing ENet socket implementation using Godot classes, allowing IPv6 and DTLS.
 
 Patches:
 
-- `0001-godot-socket.patch` ([GH-7985](https://github.com/godotengine/godot/pull/7985))
+- `0001-rustydot-socket.patch` ([GH-7985](https://github.com/godotengine/godot/pull/7985))
 
 Important: Building against a system wide ENet is possible, but will limit its
 functionality to IPv4 only and no DTLS. We recommend against it.
@@ -471,7 +471,7 @@ Files extracted from upstream source:
 
 Patches:
 
-- `0001-godot-changes.patch` ([GH-98750](https://github.com/godotengine/godot/pull/98750))
+- `0001-rustydot-changes.patch` ([GH-98750](https://github.com/godotengine/godot/pull/98750))
 
 
 ## harfbuzz
@@ -504,7 +504,7 @@ Files extracted from upstream source:
 
 Files generated from upstream source:
 
-- The `icudt_godot.dat` built with the provided `godot_data.json` config file (see
+- The `icudt_rustydot.dat` built with the provided `rustydot_data.json` config file (see
   https://github.com/unicode-org/icu/blob/master/docs/userguide/icu_data/buildtool.md
   for instructions).
 
@@ -512,9 +512,9 @@ Files generated from upstream source:
   (replace `data` subfolder from the main source archive)
 2. Build ICU with default options: `./runConfigureICU {PLATFORM} && make`
 3. Reconfigure ICU with custom data config:
-   `ICU_DATA_FILTER_FILE={GODOT_SOURCE}/thirdparty/icu4c/godot_data.json ./runConfigureICU {PLATFORM} --with-data-packaging=common`
+   `ICU_DATA_FILTER_FILE={GODOT_SOURCE}/thirdparty/icu4c/rustydot_data.json ./runConfigureICU {PLATFORM} --with-data-packaging=common`
 4. Delete `data/out` folder and rebuild data: `cd data && rm -rf ./out && make`
-5. Copy `source/data/out/icudt{ICU_VERSION}l.dat` to the `{GODOT_SOURCE}/thirdparty/icu4c/icudt_godot.dat`
+5. Copy `source/data/out/icudt{ICU_VERSION}l.dat` to the `{GODOT_SOURCE}/thirdparty/icu4c/icudt_rustydot.dat`
 
 Patches:
 
@@ -717,8 +717,8 @@ File extracted from upstream release tarball:
 
 - Relevant headers and library files via the script in `thirdparty/mbedtls/extract_mbedtls_sources.py`
 - `LICENSE` (edited to keep only the Apache 2.0 variant)
-- Added 3 headers `godot_mbedtls_config.h`, `godot_psa_config.h` and `threading_alt.h` in `thirdparty/mbedtls/godot` for build configuration
-- Added `thirdparty/mbedtls/godot/godot_mbedtls_platform.cpp` to implement some mbedTLS platform functions using Godot-native APIs
+- Added 3 headers `rustydot_mbedtls_config.h`, `rustydot_psa_config.h` and `threading_alt.h` in `thirdparty/mbedtls/rustydot` for build configuration
+- Added `thirdparty/mbedtls/rustydot/rustydot_mbedtls_platform.cpp` to implement some mbedTLS platform functions using Godot-native APIs
 
 Patches:
 
@@ -820,7 +820,7 @@ Files extracted from the upstream source:
 
 Patches:
 
-- `0001-godot-seek.patch` ([GH-10428](https://github.com/godotengine/godot/pull/10428))
+- `0001-rustydot-seek.patch` ([GH-10428](https://github.com/godotengine/godot/pull/10428))
 
 
 ## misc
@@ -853,7 +853,7 @@ Collection of single-file libraries used in Godot components.
   * Version: git (fbb1efa61417540336cf52976d4ff4394bfa795b, 2013)
   * License: BSD-3-Clause
   * Patches:
-    - `ifaddrs-android-0001-godot-changes.patch` ([GH-24499](https://github.com/godotengine/godot/pull/24499))
+    - `ifaddrs-android-0001-rustydot-changes.patch` ([GH-24499](https://github.com/godotengine/godot/pull/24499))
     - `ifaddrs-android-0002-complete-struct.patch` ([GH-34101](https://github.com/godotengine/godot/pull/34101))
 - `nvapi_minimal.h`
   * Upstream: https://download.nvidia.com/XFree86/nvapi-open-source-sdk (`R525-OpenSource.tar`),
@@ -866,7 +866,7 @@ Collection of single-file libraries used in Godot components.
   * Version: git (7561fbab5c8b982020ed212aebb0b8620c44b228, 2025)
   * License: MIT
   * Patches:
-    - `ok_color-0001-godot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))
+    - `ok_color-0001-rustydot-changes.patch` ([GH-59786](https://github.com/godotengine/godot/pull/59786), [GH-77036](https://github.com/godotengine/godot/pull/77036))
     - `ok_color-0002-srgb_to_okhsl_precision.patch` ([GH-104112](https://github.com/godotengine/godot/pull/104112))
 - `ok_color_shader.h`
   * https://www.shadertoy.com/view/7sK3D1
@@ -884,7 +884,7 @@ Collection of single-file libraries used in Godot components.
   * Version: git (7bdffb428b2b19ad1c43aa44c714dcc104177e84, 2021)
   * License: MIT
   * Patches:
-    - `polypartition-0001-godot-types.patch` (2185c018f)
+    - `polypartition-0001-rustydot-types.patch` (2185c018f)
     - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))
 - `qoa.{c,h}`
   * Upstream: https://github.com/phoboslab/qoa
@@ -1269,8 +1269,8 @@ Version: 3.3.0 (1d8f600fd424278486eade7ed3e877c99f0846b1, 2025)
 
 Patches:
 
-- `0001-VKEnumStringHelper-godot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))
-- `0002-VMA-godot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))
+- `0001-VKEnumStringHelper-rustydot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))
+- `0002-VMA-rustydot-vulkan.patch` ([GH-97510](https://github.com/godotengine/godot/pull/97510))
 - `0003-VMA-add-vmaCalculateLazilyAllocatedBytes.patch` ([GH-99257](https://github.com/godotengine/godot/pull/99257))
 - `0004-VMA-ignore-maxMemoryAllocationCount.patch` ([GH-125146](https://github.com/godotengine/godot/pull/125146))
 

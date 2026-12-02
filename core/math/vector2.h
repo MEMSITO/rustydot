@@ -2,9 +2,11 @@
 /*  vector2.h                                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -36,6 +38,15 @@
 
 class String;
 struct Vector2i;
+
+struct Vector2;
+extern "C" {
+void godot_vector2_cubic_interpolate(const Vector2 *self, const Vector2 *b, const Vector2 *pre_a, const Vector2 *post_b, real_t weight, Vector2 *out);
+void godot_vector2_cubic_interpolate_in_time(const Vector2 *self, const Vector2 *b, const Vector2 *pre_a, const Vector2 *post_b, real_t weight, real_t b_t, real_t pre_a_t, real_t post_b_t, Vector2 *out);
+void godot_vector2_bezier_interpolate(const Vector2 *self, const Vector2 *control_1, const Vector2 *control_2, const Vector2 *end, real_t t, Vector2 *out);
+void godot_vector2_bezier_derivative(const Vector2 *self, const Vector2 *control_1, const Vector2 *control_2, const Vector2 *end, real_t t, Vector2 *out);
+void godot_vector2_slerp(const Vector2 *self, const Vector2 *to, real_t weight, Vector2 *out);
+}
 
 struct [[nodiscard]] Vector2 {
 	static const Vector2 LEFT;
@@ -209,6 +220,46 @@ struct [[nodiscard]] Vector2 {
 			x(p_x), y(p_y) {}
 };
 
+// C ABI implemented by the Rust rustydot_math crate.
+extern "C" {
+real_t godot_vector2_angle(const Vector2 *v);
+void godot_vector2_from_angle(real_t a, Vector2 *out);
+real_t godot_vector2_length(const Vector2 *v);
+real_t godot_vector2_length_squared(const Vector2 *v);
+void godot_vector2_normalize(Vector2 *v);
+void godot_vector2_normalized(const Vector2 *v, Vector2 *out);
+bool godot_vector2_is_normalized(const Vector2 *v);
+real_t godot_vector2_distance_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_distance_squared_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_angle_to(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_angle_to_point(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_dot(const Vector2 *a, const Vector2 *b);
+real_t godot_vector2_cross(const Vector2 *a, const Vector2 *b);
+void godot_vector2_sign(const Vector2 *v, Vector2 *out);
+void godot_vector2_floor(const Vector2 *v, Vector2 *out);
+void godot_vector2_ceil(const Vector2 *v, Vector2 *out);
+void godot_vector2_round(const Vector2 *v, Vector2 *out);
+void godot_vector2_rotated(const Vector2 *v, real_t a, Vector2 *out);
+void godot_vector2_posmod(const Vector2 *v, real_t m, Vector2 *out);
+void godot_vector2_posmodv(const Vector2 *v, const Vector2 *m, Vector2 *out);
+void godot_vector2_project(const Vector2 *v, const Vector2 *to, Vector2 *out);
+void godot_vector2_clamp(const Vector2 *v, const Vector2 *min, const Vector2 *max, Vector2 *out);
+void godot_vector2_clampf(const Vector2 *v, real_t min, real_t max, Vector2 *out);
+void godot_vector2_snapped(const Vector2 *v, const Vector2 *step, Vector2 *out);
+void godot_vector2_snappedf(const Vector2 *v, real_t step, Vector2 *out);
+void godot_vector2_limit_length(const Vector2 *v, real_t len, Vector2 *out);
+void godot_vector2_move_toward(const Vector2 *v, const Vector2 *to, real_t delta, Vector2 *out);
+void godot_vector2_slide(const Vector2 *v, const Vector2 *n, Vector2 *out);
+void godot_vector2_bounce(const Vector2 *v, const Vector2 *n, Vector2 *out);
+void godot_vector2_reflect(const Vector2 *v, const Vector2 *n, Vector2 *out);
+bool godot_vector2_is_equal_approx(const Vector2 *a, const Vector2 *b);
+bool godot_vector2_is_same(const Vector2 *a, const Vector2 *b);
+bool godot_vector2_is_zero_approx(const Vector2 *v);
+bool godot_vector2_is_finite(const Vector2 *v);
+}
+
+static_assert(sizeof(Vector2) == sizeof(real_t) * 2, "Vector2 ABI mismatch with Rust");
+
 inline constexpr Vector2 Vector2::LEFT = { -1, 0 };
 inline constexpr Vector2 Vector2::RIGHT = { 1, 0 };
 inline constexpr Vector2 Vector2::UP = { 0, -1 };
@@ -282,44 +333,33 @@ Vector2 Vector2::lerp(const Vector2 &p_to, real_t p_weight) const {
 }
 
 Vector2 Vector2::slerp(const Vector2 &p_to, real_t p_weight) const {
-	real_t start_length_sq = length_squared();
-	real_t end_length_sq = p_to.length_squared();
-	if (unlikely(start_length_sq == 0.0f || end_length_sq == 0.0f)) {
-		// Zero length vectors have no angle, so the best we can do is either lerp or throw an error.
-		return lerp(p_to, p_weight);
-	}
-	real_t start_length = Math::sqrt(start_length_sq);
-	real_t result_length = Math::lerp(start_length, Math::sqrt(end_length_sq), p_weight);
-	real_t angle = angle_to(p_to);
-	return rotated(angle * p_weight) * (result_length / start_length);
+	Vector2 out;
+	godot_vector2_slerp(this, &p_to, p_weight, &out);
+	return out;
 }
 
 Vector2 Vector2::cubic_interpolate(const Vector2 &p_b, const Vector2 &p_pre_a, const Vector2 &p_post_b, real_t p_weight) const {
-	Vector2 res = *this;
-	res.x = Math::cubic_interpolate(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight);
-	res.y = Math::cubic_interpolate(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight);
-	return res;
+	Vector2 out;
+	godot_vector2_cubic_interpolate(this, &p_b, &p_pre_a, &p_post_b, p_weight, &out);
+	return out;
 }
 
 Vector2 Vector2::cubic_interpolate_in_time(const Vector2 &p_b, const Vector2 &p_pre_a, const Vector2 &p_post_b, real_t p_weight, real_t p_b_t, real_t p_pre_a_t, real_t p_post_b_t) const {
-	Vector2 res = *this;
-	res.x = Math::cubic_interpolate_in_time(res.x, p_b.x, p_pre_a.x, p_post_b.x, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	res.y = Math::cubic_interpolate_in_time(res.y, p_b.y, p_pre_a.y, p_post_b.y, p_weight, p_b_t, p_pre_a_t, p_post_b_t);
-	return res;
+	Vector2 out;
+	godot_vector2_cubic_interpolate_in_time(this, &p_b, &p_pre_a, &p_post_b, p_weight, p_b_t, p_pre_a_t, p_post_b_t, &out);
+	return out;
 }
 
 Vector2 Vector2::bezier_interpolate(const Vector2 &p_control_1, const Vector2 &p_control_2, const Vector2 &p_end, real_t p_t) const {
-	Vector2 res = *this;
-	res.x = Math::bezier_interpolate(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_interpolate(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	return res;
+	Vector2 out;
+	godot_vector2_bezier_interpolate(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 Vector2 Vector2::bezier_derivative(const Vector2 &p_control_1, const Vector2 &p_control_2, const Vector2 &p_end, real_t p_t) const {
-	Vector2 res = *this;
-	res.x = Math::bezier_derivative(res.x, p_control_1.x, p_control_2.x, p_end.x, p_t);
-	res.y = Math::bezier_derivative(res.y, p_control_1.y, p_control_2.y, p_end.y, p_t);
-	return res;
+	Vector2 out;
+	godot_vector2_bezier_derivative(this, &p_control_1, &p_control_2, &p_end, p_t, &out);
+	return out;
 }
 
 Vector2 Vector2::direction_to(const Vector2 &p_to) const {

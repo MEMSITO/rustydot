@@ -2,9 +2,11 @@
 /*  display_server_macos_base.mm                                          */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -30,8 +32,8 @@
 
 #import "display_server_macos_base.h"
 
-#import "godot_application_delegate.h"
 #import "key_mapping_macos.h"
+#import "rustydot_application_delegate.h"
 #import "tts_macos.h"
 
 #include "core/config/project_settings.h"

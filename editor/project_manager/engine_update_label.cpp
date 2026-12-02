@@ -2,9 +2,11 @@
 /*  engine_update_label.cpp                                               */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -39,14 +41,10 @@
 #include "scene/main/http_request.h"
 
 bool EngineUpdateLabel::_can_check_updates() const {
-	return int(EDITOR_GET("network/connection/network_mode")) == EditorSettings::NETWORK_ONLINE &&
-			UpdateMode(int(EDITOR_GET("network/connection/check_for_updates"))) != UpdateMode::DISABLED;
+	return false;
 }
-
 void EngineUpdateLabel::_check_update() {
-	checked_update = true;
-	_set_status(UpdateStatus::BUSY);
-	http->request("https://godotengine.org/versions.json");
+	hide();
 }
 
 void EngineUpdateLabel::_http_request_completed(int p_result, int p_response_code, const PackedStringArray &p_headers, const PackedByteArray &p_body) {
@@ -176,42 +174,7 @@ void EngineUpdateLabel::_set_message(const String &p_message, const Color &p_col
 
 void EngineUpdateLabel::_set_status(UpdateStatus p_status) {
 	status = p_status;
-	if (status == UpdateStatus::BUSY || status == UpdateStatus::UP_TO_DATE) {
-		// Hide the label to prevent unnecessary distraction.
-		hide();
-		return;
-	} else {
-		show();
-	}
-
-	switch (status) {
-		case UpdateStatus::OFFLINE: {
-			set_disabled(false);
-			if (int(EDITOR_GET("network/connection/network_mode")) == EditorSettings::NETWORK_OFFLINE) {
-				_set_message(TTRC("Offline mode, update checks disabled."), theme_cache.disabled_color);
-			} else {
-				_set_message(TTRC("Update checks disabled."), theme_cache.disabled_color);
-			}
-			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_OFF);
-			set_tooltip_text("");
-			break;
-		}
-
-		case UpdateStatus::ERROR: {
-			set_disabled(false);
-			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_POLITE);
-			set_tooltip_text(TTR("An error has occurred. Click to try again."));
-		} break;
-
-		case UpdateStatus::UPDATE_AVAILABLE: {
-			set_disabled(false);
-			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_POLITE);
-			set_tooltip_text(TTR("Click to open download page."));
-		} break;
-
-		default: {
-		}
-	}
+	hide();
 }
 
 void EngineUpdateLabel::_update_message() {

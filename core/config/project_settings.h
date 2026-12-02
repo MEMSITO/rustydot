@@ -2,9 +2,11 @@
 /*  project_settings.h                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -54,7 +56,7 @@ class ProjectSettings : public Object {
 public:
 	typedef HashMap<String, Variant> CustomMap;
 	// This constant is used to make the ".godot" folder and paths like "res://.godot/editor".
-	static inline const String PROJECT_DATA_DIR_NAME_SUFFIX = "godot";
+	static inline const String PROJECT_DATA_DIR_NAME_SUFFIX = "rustydot";
 	static inline const String EDITOR_SETTING_OVERRIDE_PREFIX = PNAME("editor_overrides") + String("/");
 
 	// Properties that are not for built in values begin from this value, so builtin ones are displayed first.
@@ -185,6 +187,11 @@ public:
 	void set_ignore_value_in_docs(const String &p_name, bool p_ignore);
 	bool get_ignore_value_in_docs(const String &p_name) const;
 	void add_hidden_prefix(const String &p_prefix);
+
+	static constexpr const char *PROJECT_FILE_NAME = "project.rustydot";
+	static constexpr const char *LEGACY_PROJECT_FILE_NAME = "project.godot";
+	static bool is_project_file(const String &p_name);
+	static String find_project_file(const String &p_directory);
 
 	String get_project_data_dir_name() const;
 	String get_project_data_path() const;

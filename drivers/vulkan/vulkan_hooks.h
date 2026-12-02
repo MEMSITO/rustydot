@@ -2,9 +2,11 @@
 /*  vulkan_hooks.h                                                        */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -33,7 +35,7 @@
 #include "core/math/vector2i.h"
 #include "core/templates/local_vector.h"
 
-#include <drivers/vulkan/godot_vulkan.h>
+#include <drivers/vulkan/rustydot_vulkan.h>
 
 class VulkanHooks {
 private:

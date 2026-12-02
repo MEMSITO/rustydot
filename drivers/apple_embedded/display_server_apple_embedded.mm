@@ -2,9 +2,11 @@
 /*  display_server_apple_embedded.mm                                      */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -35,12 +37,12 @@
 #include "core/io/file_access_pack.h"
 #include "core/os/os.h"
 #import "drivers/apple_embedded/apple_embedded.h"
-#import "drivers/apple_embedded/godot_app_delegate_service_apple_embedded.h"
-#import "drivers/apple_embedded/godot_keyboard_input_view.h"
-#import "drivers/apple_embedded/godot_view_apple_embedded.h"
-#import "drivers/apple_embedded/godot_view_controller.h"
 #import "drivers/apple_embedded/key_mapping_apple_embedded.h"
 #import "drivers/apple_embedded/os_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_app_delegate_service_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_keyboard_input_view.h"
+#import "drivers/apple_embedded/rustydot_view_apple_embedded.h"
+#import "drivers/apple_embedded/rustydot_view_controller.h"
 #import "drivers/apple_embedded/tts_apple_embedded.h"
 #include "servers/display/accessibility_server.h"
 #include "servers/display/native_menu.h"

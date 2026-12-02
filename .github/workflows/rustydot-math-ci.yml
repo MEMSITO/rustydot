@@ -1,0 +1,232 @@
+name: Rustydot Math
+on:
+  push:
+    paths:
+      - 'core/math/**'
+      - 'tests/core/**'
+      - 'misc/scripts/install_accesskit.py'
+      - 'platform_methods.py'
+      - 'version.py'
+      - '.github/workflows/rustydot-math-ci.yml'
+      - '.github/actions/rustydot-deps/**'
+  pull_request:
+    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        precision: [single, double]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - name: Test and build Rust math
+        run: |
+          args=()
+          if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi
+          cargo +stable test --locked "${args[@]}"
+          cargo +stable test --release --locked "${args[@]}"
+          cargo +stable build --release --locked "${args[@]}"
+      - name: SCons target-selection tests
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: C ABI smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          args=()
+          if [[ '${{ matrix.precision }}' == double ]]; then args+=(-DRUSTYDOT_DOUBLE_PRECISION); fi
+          g++ -std=c++17 "${args[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/librustydot_math.a" -lpthread -ldl -lm -lrt -lutil -o "$RUNNER_TEMP/abi_smoke"
+          "$RUNNER_TEMP/abi_smoke"
+      - name: C ABI smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -eo pipefail
+          args=()
+          defines=()
+          if [[ '${{ matrix.precision }}' == double ]]; then
+            args+=(--features double_precision)
+            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
+          fi
+          cargo +stable rustc --release --locked "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/math-native-libs.log"
+          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tail -n 1)
+          test -n "$native_libs"
+          read -r -a libs <<< "$native_libs"
+          clang++ -std=c++17 -Werror=return-type-c-linkage "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/librustydot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke"
+          "$RUNNER_TEMP/abi_smoke"
+      - name: C ABI smoke test (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC installation not found' }
+          $devCmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $setup = Join-Path $env:RUNNER_TEMP 'math-msvc-env.cmd'
+          Set-Content -Path $setup -Encoding ascii -Value @("call `"$devCmd`" -arch=x64 -host_arch=x64 >nul", 'if errorlevel 1 exit /b %errorlevel%', 'set')
+          $envLines = & cmd.exe /d /c $setup
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC setup failed' }
+          foreach ($line in $envLines) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+            }
+          }
+          $cargoArgs = @()
+          $defines = @()
+          if ('${{ matrix.precision }}' -eq 'double') {
+            $cargoArgs += @('--features', 'double_precision')
+            $defines += '/DRUSTYDOT_DOUBLE_PRECISION'
+          }
+          $output = & cargo +stable rustc --release --locked @cargoArgs -- --print native-static-libs 2>&1
+          $cargoExit = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($cargoExit -ne 0) { throw 'Cargo native library query failed' }
+          $match = $output | ForEach-Object { "$_" } | Select-String 'native-static-libs: (.+)$' | Select-Object -Last 1
+          if (-not $match) { throw 'Rust native-static-libs not reported' }
+          $libs = $match.Matches[0].Groups[1].Value.Trim() -split '\s+'
+          $rustLib = Join-Path $env:CARGO_TARGET_DIR 'release\rustydot_math.lib'
+          $exe = Join-Path $env:RUNNER_TEMP 'abi_smoke.exe'
+          & cl.exe /nologo /std:c++17 /EHsc /MD @defines tests/abi_smoke.cpp $rustLib @libs "/Fe:$exe"
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke compilation/link failed' }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke test failed' }
+  mingw:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [single, double]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci-mingw
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup target add --toolchain stable x86_64-pc-windows-gnu
+      - name: MinGW ABI smoke test
+        run: |
+          set -eo pipefail
+          export PATH="/c/mingw64/bin:$PATH"
+          g++ --version
+          args=()
+          defines=()
+          if [[ '${{ matrix.precision }}' == double ]]; then
+            args+=(--features double_precision)
+            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
+          fi
+          triple=x86_64-pc-windows-gnu
+          cargo +stable rustc --release --locked --target "$triple" "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/math-native-libs.log"
+          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tr -d '\r' | tail -n 1)
+          test -n "$native_libs"
+          read -r -a libs <<< "$native_libs"
+          g++ -std=c++17 "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/$triple/release/librustydot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke.exe"
+          "$RUNNER_TEMP/abi_smoke.exe"
+  engine-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [single, double]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: rustup toolchain install stable --profile minimal
+      - uses: ./.github/actions/rustydot-deps
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-bin
+      - name: Install matching AccessKit SDK and source
+        run: python3 misc/scripts/install_accesskit.py
+      - name: Build engine with real C++ bindings and AccessKit
+        run: scons platform=linuxbsd target=editor tests=yes precision=${{ matrix.precision }} accesskit=yes dev_mode=yes debug_symbols=no -j2
+      - name: Run engine regression tests
+        run: |
+          set -euo pipefail
+          mapfile -t binaries < <(find bin -maxdepth 1 -type f -name '*.linuxbsd.editor*' -executable)
+          if [[ ${#binaries[@]} -ne 1 ]]; then
+            printf 'Expected exactly one editor binary, found %s\n' "${#binaries[@]}"
+            exit 1
+          fi
+          "${binaries[0]}" --headless --test --force-colors
+  accesskit-link:
+    # One executable must call both Rust subsystems without duplicate runtimes.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        precision: [single, double]
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AccessKit/accesskit-c
+          ref: 8b6ed37c20ed4c59390e253407983333053662ba
+          path: core/math/rust/target/accesskit-ci-source
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Link both Rust APIs in the same C++ executable
+        run: |
+          set -eo pipefail
+          if [[ '${{ runner.os }}' == Windows ]]; then
+            export PATH="/c/mingw64/bin:$PATH"
+            triple=x86_64-pc-windows-gnu
+            compiler=g++
+            exe="$RUNNER_TEMP/accesskit-smoke.exe"
+          elif [[ '${{ runner.os }}' == macOS ]]; then
+            triple=$(rustc +stable -vV | sed -n 's/^host: //p')
+            compiler=clang++
+            exe="$RUNNER_TEMP/accesskit-smoke"
+          else
+            triple=x86_64-unknown-linux-gnu
+            compiler=g++
+            exe="$RUNNER_TEMP/accesskit-smoke"
+          fi
+          rustup target add --toolchain stable "$triple"
+          args=()
+          defines=(-DRUSTYDOT_ACCESSKIT_SMOKE)
+          if [[ '${{ matrix.precision }}' == double ]]; then
+            args+=(--features double_precision)
+            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
+          fi
+          python ../rust_accesskit.py target/accesskit-ci-source . target/accesskit-ci-combined
+          cargo +stable rustc --release --locked --target "$triple" --target-dir target/accesskit-ci-build --manifest-path target/accesskit-ci-combined/Cargo.toml "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/accesskit-native-libs.log"
+          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/accesskit-native-libs.log" | tr -d '\r' | tail -n 1)
+          test -n "$native_libs"
+          read -r -a libs <<< "$native_libs"
+          "$compiler" -std=c++17 "${defines[@]}" -Itarget/accesskit-ci-source/include tests/abi_smoke.cpp "target/accesskit-ci-build/$triple/release/librustydot_math_accesskit.a" "${libs[@]}" -o "$exe"
+          "$exe"
+  cross-check:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci
+    defaults:
+      run:
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup target add --toolchain stable aarch64-unknown-linux-gnu
+      - run: cargo +stable check --locked --target aarch64-unknown-linux-gnu
+      - run: cargo +stable check --locked --target aarch64-unknown-linux-gnu --features double_precision

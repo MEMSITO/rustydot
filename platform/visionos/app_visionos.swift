@@ -265,7 +265,7 @@ struct CompositorServicesImmersiveSpace: Scene {
                     }
                 }
 
-                let signposter = OSSignposter(subsystem: "org.godotengine.godot.compositorservices", category: "loading")
+                let signposter = OSSignposter(subsystem: "org.rustydotengine.rustydot.compositorservices", category: "loading")
                 let signpostID = signposter.makeSignpostID()
 
                 if !didSetUpRenderer {

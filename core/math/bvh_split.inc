@@ -38,6 +38,19 @@ void _split_leaf_sort_groups_simple(int &p_num_a, int &p_num_b, uint16_t *r_grou
 		order[1] = 3 - (order[0] + order[2]);
 	}
 
+	// Rust implementation for the standard 3D bounds. Preserve the generic
+	// implementation below for custom POINT/BOUNDS and nonstandard inputs.
+	if constexpr (std::is_same_v<BOUNDS, AABB> && std::is_same_v<POINT, Vector3>) {
+		using RustBounds = BVHABB_CLASS;
+		static_assert(sizeof(RustBounds) == 2 * sizeof(Vector3));
+		static_assert(offsetof(RustBounds, min) == 0);
+		static_assert(offsetof(RustBounds, neg_max) == sizeof(Vector3));
+		static_assert(std::is_same_v<int, int32_t>);
+		if (p_num_b == 0 && p_num_a >= 2 && godot_bvh_partition(r_temp_bounds, size_t(p_num_a), &center, order, MAX_ITEMS, r_group_a, r_group_b, &p_num_a, &p_num_b)) {
+			return;
+		}
+	}
+
 	// Simplest case, split on the longest axis.
 	int split_axis = order[0];
 	for (int a = 0; a < p_num_a; a++) {

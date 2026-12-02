@@ -2,9 +2,11 @@
 /*  editor_run_bar.cpp                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -267,7 +269,7 @@ void EditorRunBar::_run_scene(const String &p_scene_path, const Vector<String> &
 
 	String resource_path = ProjectSettings::get_singleton()->get_resource_path();
 	if (!resource_path.is_empty()) {
-		String project_file_path = resource_path.path_join("project.godot");
+		String project_file_path = ProjectSettings::find_project_file(resource_path);
 		if (!FileAccess::exists(project_file_path)) {
 			// TODO: Try to recover the "project.godot" file using ProjectSettings::get_singleton()->save()
 			EditorNode::get_singleton()->show_warning(

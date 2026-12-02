@@ -2,9 +2,11 @@
 /*  editor_about.cpp                                                      */
 /**************************************************************************/
 /*                         This file is part of:                          */
-/*                             GODOT ENGINE                               */
+/*                             RUSTYDOT ENGINE                            */
 /*                        https://godotengine.org                         */
 /**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
 /* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
 /* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
 /*                                                                        */
@@ -57,6 +59,8 @@ void EditorAbout::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED: {
 			_about_text_label->set_text(
+					String(U"© 2026-present ") + TTR("Rustydot Engine contributors") + ".\n" +
+					String(U"© 2026-present Mems (MEMSITO).\n") +
 					String(U"© 2014-present ") + TTR("Godot Engine contributors") + ".\n" +
 					String(U"© 2007-2014 Juan Linietsky, Ariel Manzur.\n"));
 
@@ -211,7 +215,7 @@ Label *EditorAbout::_create_section(Control *p_parent, const String &p_name, con
 }
 
 EditorAbout::EditorAbout() {
-	set_title(TTRC("Thanks from the Godot community!"));
+	set_title(TTRC("Thanks from the Rustydot community!"));
 	set_hide_on_ok(true);
 
 	VBoxContainer *vbc = memnew(VBoxContainer);
@@ -251,8 +255,41 @@ EditorAbout::EditorAbout() {
 	vbc->add_child(tc);
 
 	{
+		static const char *const RUSTYDOT_FOUNDERS[] = {
+			"Mems (MEMSITO)",
+			nullptr,
+		};
+		static const char *const RUSTYDOT_LEAD_DEVELOPERS[] = {
+			"Mems (MEMSITO)",
+			nullptr,
+		};
+		static const char *const RUSTYDOT_PROJECT_MANAGERS[] = {
+			"Mems (MEMSITO)",
+			nullptr,
+		};
+		static const char *const RUSTYDOT_DEVELOPERS[] = {
+			"Mems (MEMSITO)",
+			nullptr,
+		};
+
 		ScrollContainer *sc = memnew(ScrollContainer);
 		sc->set_name(TTRC("Authors"));
+		sc->set_v_size_flags(Control::SIZE_EXPAND);
+		tc->add_child(sc);
+
+		VBoxContainer *vb = memnew(VBoxContainer);
+		vb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+		sc->add_child(vb);
+
+		_create_section(vb, TTRC("Project Founders"), RUSTYDOT_FOUNDERS, FLAG_SINGLE_COLUMN);
+		_create_section(vb, TTRC("Lead Developer"), RUSTYDOT_LEAD_DEVELOPERS, FLAG_SINGLE_COLUMN);
+		_create_section(vb, TTRC("Project Manager"), RUSTYDOT_PROJECT_MANAGERS, FLAG_SINGLE_COLUMN);
+		_create_section(vb, TTRC("Developers"), RUSTYDOT_DEVELOPERS, FLAG_SINGLE_COLUMN);
+	}
+
+	{
+		ScrollContainer *sc = memnew(ScrollContainer);
+		sc->set_name(TTRC("Godot Authors"));
 		sc->set_v_size_flags(Control::SIZE_EXPAND);
 		tc->add_child(sc);
 
@@ -270,7 +307,7 @@ EditorAbout::EditorAbout() {
 
 	{
 		ScrollContainer *sc = memnew(ScrollContainer);
-		sc->set_name(TTRC("Donors"));
+		sc->set_name(TTRC("Godot Donors"));
 		sc->set_v_size_flags(Control::SIZE_EXPAND);
 		tc->add_child(sc);
 
@@ -306,7 +343,7 @@ EditorAbout::EditorAbout() {
 	license_thirdparty->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	tc->add_child(license_thirdparty);
 
-	Label *tpl_label = memnew(Label(TTRC("Godot Engine relies on a number of third-party free and open source libraries, all compatible with the terms of its MIT license. The following is an exhaustive list of all such third-party components with their respective copyright statements and license terms.")));
+	Label *tpl_label = memnew(Label(TTRC("Rustydot Engine relies on a number of third-party free and open source libraries, all compatible with the terms of its MIT license. The following is an exhaustive list of all such third-party components with their respective copyright statements and license terms.")));
 	tpl_label->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	tpl_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	tpl_label->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);

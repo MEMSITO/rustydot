@@ -56,7 +56,7 @@
             tools:targetApi="29" />
 
         <activity
-            android:name=".GodotEditor"
+            android:name=".RustydotEditor"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
             android:exported="false"
             android:icon="@mipmap/themed_icon"
@@ -94,7 +94,7 @@
             android:name=".ProjectManager"
             android:exported="true"
             android:icon="@mipmap/themed_icon"
-            android:targetActivity=".GodotEditor">
+            android:targetActivity=".RustydotEditor">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -112,13 +112,13 @@
             </intent-filter>
         </activity-alias>
         <activity
-            android:name=".GodotGame0"
+            android:name=".RustydotGame0"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
             android:exported="false"
             android:icon="@mipmap/ic_play_window"
             android:label="@string/godot_game_activity_name"
             android:launchMode="singleTask"
-            android:process=":GodotGame0"
+            android:process=":RustydotGame0"
             android:taskAffinity=":game0"
             android:autoRemoveFromRecents="true"
             android:theme="@style/GodotGameTheme"
@@ -129,13 +129,13 @@
                 android:defaultHeight="@dimen/editor_default_window_height" />
         </activity>
         <activity
-            android:name=".GodotGame1"
+            android:name=".RustydotGame1"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
             android:exported="false"
             android:icon="@mipmap/ic_play_window"
             android:label="@string/godot_game_activity_name"
             android:launchMode="singleTask"
-            android:process=":GodotGame1"
+            android:process=":RustydotGame1"
             android:taskAffinity=":game1"
             android:autoRemoveFromRecents="true"
             android:theme="@style/GodotGameTheme"
@@ -146,7 +146,7 @@
                 android:defaultHeight="@dimen/editor_default_window_height" />
         </activity>
         <activity
-            android:name=".embed.EmbeddedGodotGame"
+            android:name=".embed.EmbeddedRustydotGame"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
             android:exported="false"
             android:icon="@mipmap/ic_play_window"
@@ -155,12 +155,12 @@
             android:taskAffinity=":embed"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:process=":EmbeddedGodotGame"
+            android:process=":EmbeddedRustydotGame"
             android:supportsPictureInPicture="true" />
         <activity
-            android:name=".GodotXRGame"
+            android:name=".RustydotXRGame"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
-            android:process=":GodotXRGame"
+            android:process=":RustydotXRGame"
             android:launchMode="singleTask"
             android:taskAffinity=":xr"
             android:icon="@mipmap/ic_play_window"
@@ -172,9 +172,9 @@
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
         <activity
-            android:name=".GodotSpatialContainerGame0"
+            android:name=".RustydotSpatialContainerGame0"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
-            android:process=":GodotSpatialContainerGame0"
+            android:process=":RustydotSpatialContainerGame0"
             android:icon="@mipmap/ic_play_window"
             android:label="@string/godot_game_activity_name"
             android:exported="false"
@@ -187,9 +187,9 @@
             <property android:name="org.khronos.openxr.PROPERTY_ACTIVITY_HINT_XR_SPATIAL_CONTAINER_INITIAL_BOUNDS_MODE" android:value="XR_SPATIAL_CONTAINER_INITIAL_BOUNDS_MODE_UNDEFINED" />
         </activity>
         <activity
-            android:name=".GodotSpatialContainerGame1"
+            android:name=".RustydotSpatialContainerGame1"
             android:configChanges="layoutDirection|locale|orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode|fontScale|fontWeightAdjustment"
-            android:process=":GodotSpatialContainerGame1"
+            android:process=":RustydotSpatialContainerGame1"
             android:icon="@mipmap/ic_play_window"
             android:label="@string/godot_game_activity_name"
             android:exported="false"

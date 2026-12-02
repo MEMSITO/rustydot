@@ -22,6 +22,8 @@
 /core/input/                                  @godotengine/input
 /core/input/**/*.py                           @godotengine/input @godotengine/buildsystem
 /core/input/**/SCsub                          @godotengine/input @godotengine/buildsystem
+/core/math/rust/tests/ @godotengine/tests
+/core/math/rust/tests/**/*.py @godotengine/tests @godotengine/buildsystem
 
 # Doc
 
@@ -251,12 +253,12 @@
 /modules/websocket/editor/                    @godotengine/network @godotengine/editor
 
 ## Physics
-/modules/godot_physics_2d/                    @godotengine/physics
-/modules/godot_physics_2d/**/*.py             @godotengine/physics @godotengine/buildsystem
-/modules/godot_physics_2d/**/SCsub            @godotengine/physics @godotengine/buildsystem
-/modules/godot_physics_3d/                    @godotengine/physics
-/modules/godot_physics_3d/**/*.py             @godotengine/physics @godotengine/buildsystem
-/modules/godot_physics_3d/**/SCsub            @godotengine/physics @godotengine/buildsystem
+/modules/rustydot_physics_2d/                    @godotengine/physics
+/modules/rustydot_physics_2d/**/*.py             @godotengine/physics @godotengine/buildsystem
+/modules/rustydot_physics_2d/**/SCsub            @godotengine/physics @godotengine/buildsystem
+/modules/rustydot_physics_3d/                    @godotengine/physics
+/modules/rustydot_physics_3d/**/*.py             @godotengine/physics @godotengine/buildsystem
+/modules/rustydot_physics_3d/**/SCsub            @godotengine/physics @godotengine/buildsystem
 /modules/jolt_physics/                        @godotengine/physics @godotengine/jolt-physics
 /modules/jolt_physics/**/*.py                 @godotengine/physics @godotengine/jolt-physics @godotengine/buildsystem
 /modules/jolt_physics/**/SCsub                @godotengine/physics @godotengine/jolt-physics @godotengine/buildsystem
