@@ -43,7 +43,7 @@ jobs:
       - name: C ABI smoke test (macOS)
         if: runner.os == 'macOS'
         run: |
-          set -euo pipefail
+          set -eo pipefail
           args=()
           defines=()
           if [[ '${{ matrix.precision }}' == double ]]; then

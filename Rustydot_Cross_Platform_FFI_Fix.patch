@@ -1,0 +1,604 @@
+diff --git a/.github/workflows/rustydot-math-ci.yml b/.github/workflows/rustydot-math-ci.yml
+index 21ca983..b2e32f2 100644
+--- a/.github/workflows/rustydot-math-ci.yml
++++ b/.github/workflows/rustydot-math-ci.yml
+@@ -33,13 +33,66 @@ jobs:
+       - name: SCons target-selection tests
+         if: runner.os == 'Linux'
+         run: python3 -m unittest discover -s tests -p 'test_*.py'
+-      - name: C ABI smoke test
++      - name: C ABI smoke test (Linux)
+         if: runner.os == 'Linux'
+         run: |
+           args=()
+           if [[ '${{ matrix.precision }}' == double ]]; then args+=(-DRUSTYDOT_DOUBLE_PRECISION); fi
+           g++ -std=c++17 "${args[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/libgodot_math.a" -lpthread -ldl -lm -lrt -lutil -o "$RUNNER_TEMP/abi_smoke"
+           "$RUNNER_TEMP/abi_smoke"
++      - name: C ABI smoke test (macOS)
++        if: runner.os == 'macOS'
++        run: |
++          set -euo pipefail
++          args=()
++          defines=()
++          if [[ '${{ matrix.precision }}' == double ]]; then
++            args+=(--features double_precision)
++            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
++          fi
++          cargo +stable rustc --release --locked "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/math-native-libs.log"
++          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tail -n 1)
++          test -n "$native_libs"
++          read -r -a libs <<< "$native_libs"
++          clang++ -std=c++17 -Werror=return-type-c-linkage "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/release/libgodot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke"
++          "$RUNNER_TEMP/abi_smoke"
++      - name: C ABI smoke test (Windows MSVC)
++        if: runner.os == 'Windows'
++        shell: pwsh
++        run: |
++          $ErrorActionPreference = 'Stop'
++          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
++          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
++          if (-not $vs) { throw 'MSVC installation not found' }
++          $devCmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
++          $setup = Join-Path $env:RUNNER_TEMP 'math-msvc-env.cmd'
++          Set-Content -Path $setup -Encoding ascii -Value @("call `"$devCmd`" -arch=x64 -host_arch=x64 >nul", 'if errorlevel 1 exit /b %errorlevel%', 'set')
++          $envLines = & cmd.exe /d /c $setup
++          if ($LASTEXITCODE -ne 0) { throw 'MSVC setup failed' }
++          foreach ($line in $envLines) {
++            if ($line -match '^([^=]+)=(.*)$') {
++              [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
++            }
++          }
++          $cargoArgs = @()
++          $defines = @()
++          if ('${{ matrix.precision }}' -eq 'double') {
++            $cargoArgs += @('--features', 'double_precision')
++            $defines += '/DRUSTYDOT_DOUBLE_PRECISION'
++          }
++          $output = & cargo +stable rustc --release --locked @cargoArgs -- --print native-static-libs 2>&1
++          $cargoExit = $LASTEXITCODE
++          $output | ForEach-Object { Write-Host $_ }
++          if ($cargoExit -ne 0) { throw 'Cargo native library query failed' }
++          $match = $output | ForEach-Object { "$_" } | Select-String 'native-static-libs: (.+)$' | Select-Object -Last 1
++          if (-not $match) { throw 'Rust native-static-libs not reported' }
++          $libs = $match.Matches[0].Groups[1].Value.Trim() -split '\s+'
++          $rustLib = Join-Path $env:CARGO_TARGET_DIR 'release\godot_math.lib'
++          $exe = Join-Path $env:RUNNER_TEMP 'abi_smoke.exe'
++          & cl.exe /nologo /std:c++17 /EHsc /MD @defines tests/abi_smoke.cpp $rustLib @libs "/Fe:$exe"
++          if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke compilation/link failed' }
++          & $exe
++          if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke test failed' }
+   cross-check:
+     runs-on: ubuntu-latest
+     env:
+diff --git a/core/math/aabb.h b/core/math/aabb.h
+index 0a96f4b..9fbfe26 100644
+--- a/core/math/aabb.h
++++ b/core/math/aabb.h
+@@ -48,25 +48,25 @@ bool godot_aabb_intersects(const AABB *p_a, const AABB *p_b);
+ bool godot_aabb_intersects_inclusive(const AABB *p_a, const AABB *p_b);
+ bool godot_aabb_encloses(const AABB *p_a, const AABB *p_b);
+ void godot_aabb_merge_with(AABB *p_aabb, const AABB *p_other);
+-AABB godot_aabb_intersection(const AABB *p_a, const AABB *p_b);
+-bool godot_aabb_smits_intersect_ray(const AABB *p_aabb, Vector3 p_from, Vector3 p_dir, real_t p_t0, real_t p_t1);
+-bool godot_aabb_find_intersects_ray(const AABB *p_aabb, Vector3 p_from, Vector3 p_dir, bool *r_inside, Vector3 *r_intersection_point, Vector3 *r_normal);
+-bool godot_aabb_intersects_segment(const AABB *p_aabb, Vector3 p_from, Vector3 p_to, Vector3 *r_intersection_point, Vector3 *r_normal);
++void godot_aabb_intersection(const AABB *p_a, const AABB *p_b, AABB *r_result);
++bool godot_aabb_smits_intersect_ray(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_dir, real_t p_t0, real_t p_t1);
++bool godot_aabb_find_intersects_ray(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_dir, bool *r_inside, Vector3 *r_intersection_point, Vector3 *r_normal);
++bool godot_aabb_intersects_segment(const AABB *p_aabb, const Vector3 *p_from, const Vector3 *p_to, Vector3 *r_intersection_point, Vector3 *r_normal);
+ bool godot_aabb_intersects_plane(const AABB *p_aabb, const Plane *p_plane);
+ bool godot_aabb_intersects_convex_shape(const AABB *p_aabb, const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count);
+ bool godot_aabb_inside_convex_shape(const AABB *p_aabb, const Plane *p_planes, int p_plane_count);
+-bool godot_aabb_has_point(const AABB *p_aabb, Vector3 p_point);
+-Vector3 godot_aabb_get_support(const AABB *p_aabb, Vector3 p_dir);
+-Vector3 godot_aabb_get_longest_axis(const AABB *p_aabb);
++bool godot_aabb_has_point(const AABB *p_aabb, const Vector3 *p_point);
++void godot_aabb_get_support(const AABB *p_aabb, const Vector3 *p_dir, Vector3 *r_result);
++void godot_aabb_get_longest_axis(const AABB *p_aabb, Vector3 *r_result);
+ int godot_aabb_get_longest_axis_index(const AABB *p_aabb);
+ real_t godot_aabb_get_longest_axis_size(const AABB *p_aabb);
+-Vector3 godot_aabb_get_shortest_axis(const AABB *p_aabb);
++void godot_aabb_get_shortest_axis(const AABB *p_aabb, Vector3 *r_result);
+ int godot_aabb_get_shortest_axis_index(const AABB *p_aabb);
+ real_t godot_aabb_get_shortest_axis_size(const AABB *p_aabb);
+ void godot_aabb_grow_by(AABB *p_aabb, real_t p_amount);
+ bool godot_aabb_get_edge(const AABB *p_aabb, int p_edge, Vector3 *r_from, Vector3 *r_to);
+ bool godot_aabb_get_endpoint(const AABB *p_aabb, int p_point, Vector3 *r_endpoint);
+-void godot_aabb_expand_to(AABB *p_aabb, Vector3 p_vector);
++void godot_aabb_expand_to(AABB *p_aabb, const Vector3 *p_vector);
+ void godot_aabb_project_range_in_plane(const AABB *p_aabb, const Plane *p_plane, real_t *r_min, real_t *r_max);
+ void godot_aabb_quantize(AABB *p_aabb, real_t p_unit);
+ }
+@@ -105,20 +105,24 @@ struct [[nodiscard]] AABB {
+ 		aabb.merge_with(p_with);
+ 		return aabb;
+ 	}
+-	_FORCE_INLINE_ AABB intersection(const AABB &p_aabb) const { return godot_aabb_intersection(this, &p_aabb); }
++	_FORCE_INLINE_ AABB intersection(const AABB &p_aabb) const {
++		AABB result;
++		godot_aabb_intersection(this, &p_aabb, &result);
++		return result;
++	}
+ 	_FORCE_INLINE_ bool smits_intersect_ray(const Vector3 &p_from, const Vector3 &p_dir, real_t p_t0, real_t p_t1) const {
+-		return godot_aabb_smits_intersect_ray(this, p_from, p_dir, p_t0, p_t1);
++		return godot_aabb_smits_intersect_ray(this, &p_from, &p_dir, p_t0, p_t1);
+ 	}
+ 
+ 	_FORCE_INLINE_ bool intersects_segment(const Vector3 &p_from, const Vector3 &p_to, Vector3 *r_intersection_point = nullptr, Vector3 *r_normal = nullptr) const {
+-		return godot_aabb_intersects_segment(this, p_from, p_to, r_intersection_point, r_normal);
++		return godot_aabb_intersects_segment(this, &p_from, &p_to, r_intersection_point, r_normal);
+ 	}
+ 	_FORCE_INLINE_ bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir) const {
+ 		bool inside;
+ 		return find_intersects_ray(p_from, p_dir, inside);
+ 	}
+ 	_FORCE_INLINE_ bool find_intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, bool &r_inside, Vector3 *r_intersection_point = nullptr, Vector3 *r_normal = nullptr) const {
+-		return godot_aabb_find_intersects_ray(this, p_from, p_dir, &r_inside, r_intersection_point, r_normal);
++		return godot_aabb_find_intersects_ray(this, &p_from, &p_dir, &r_inside, r_intersection_point, r_normal);
+ 	}
+ 
+ 	_FORCE_INLINE_ bool intersects_convex_shape(const Plane *p_planes, int p_plane_count, const Vector3 *p_points, int p_point_count) const {
+@@ -131,14 +135,26 @@ struct [[nodiscard]] AABB {
+ 		return godot_aabb_intersects_plane(this, &p_plane);
+ 	}
+ 
+-	_FORCE_INLINE_ bool has_point(const Vector3 &p_point) const { return godot_aabb_has_point(this, p_point); }
+-	_FORCE_INLINE_ Vector3 get_support(const Vector3 &p_direction) const { return godot_aabb_get_support(this, p_direction); }
++	_FORCE_INLINE_ bool has_point(const Vector3 &p_point) const { return godot_aabb_has_point(this, &p_point); }
++	_FORCE_INLINE_ Vector3 get_support(const Vector3 &p_direction) const {
++		Vector3 result;
++		godot_aabb_get_support(this, &p_direction, &result);
++		return result;
++	}
+ 
+-	_FORCE_INLINE_ Vector3 get_longest_axis() const { return godot_aabb_get_longest_axis(this); }
++	_FORCE_INLINE_ Vector3 get_longest_axis() const {
++		Vector3 result;
++		godot_aabb_get_longest_axis(this, &result);
++		return result;
++	}
+ 	_FORCE_INLINE_ int get_longest_axis_index() const { return godot_aabb_get_longest_axis_index(this); }
+ 	_FORCE_INLINE_ real_t get_longest_axis_size() const { return godot_aabb_get_longest_axis_size(this); }
+ 
+-	_FORCE_INLINE_ Vector3 get_shortest_axis() const { return godot_aabb_get_shortest_axis(this); }
++	_FORCE_INLINE_ Vector3 get_shortest_axis() const {
++		Vector3 result;
++		godot_aabb_get_shortest_axis(this, &result);
++		return result;
++	}
+ 	_FORCE_INLINE_ int get_shortest_axis_index() const { return godot_aabb_get_shortest_axis_index(this); }
+ 	_FORCE_INLINE_ real_t get_shortest_axis_size() const { return godot_aabb_get_shortest_axis_size(this); }
+ 
+@@ -158,7 +174,7 @@ struct [[nodiscard]] AABB {
+ 		return ep;
+ 	}
+ 
+-	_FORCE_INLINE_ void expand_to(const Vector3 &p_vector) { godot_aabb_expand_to(this, p_vector); }
++	_FORCE_INLINE_ void expand_to(const Vector3 &p_vector) { godot_aabb_expand_to(this, &p_vector); }
+ 	_FORCE_INLINE_ AABB expand(const Vector3 &p_vector) const {
+ 		AABB aabb = *this;
+ 		aabb.expand_to(p_vector);
+diff --git a/core/math/plane.h b/core/math/plane.h
+index 39d63be..9e3e2bf 100644
+--- a/core/math/plane.h
++++ b/core/math/plane.h
+@@ -38,13 +38,13 @@ class Variant;
+ struct Plane;
+ 
+ extern "C" {
+-Plane godot_plane_from_points(Vector3 p_point1, Vector3 p_point2, Vector3 p_point3, int p_dir);
++void godot_plane_from_points(const Vector3 *p_point1, const Vector3 *p_point2, const Vector3 *p_point3, int p_dir, Plane *r_result);
+ void godot_plane_normalize(Plane *p_plane);
+-Plane godot_plane_normalized(const Plane *p_plane);
+-Vector3 godot_plane_get_any_perpendicular_normal(const Plane *p_plane);
++void godot_plane_normalized(const Plane *p_plane, Plane *r_result);
++void godot_plane_get_any_perpendicular_normal(const Plane *p_plane, Vector3 *r_result);
+ bool godot_plane_intersect_3(const Plane *p_plane, const Plane *p_plane1, const Plane *p_plane2, Vector3 *r_result);
+-bool godot_plane_intersects_ray(const Plane *p_plane, Vector3 p_from, Vector3 p_dir, Vector3 *p_intersection);
+-bool godot_plane_intersects_segment(const Plane *p_plane, Vector3 p_begin, Vector3 p_end, Vector3 *p_intersection);
++bool godot_plane_intersects_ray(const Plane *p_plane, const Vector3 *p_from, const Vector3 *p_dir, Vector3 *p_intersection);
++bool godot_plane_intersects_segment(const Plane *p_plane, const Vector3 *p_begin, const Vector3 *p_end, Vector3 *p_intersection);
+ bool godot_plane_is_equal_approx(const Plane *p_a, const Plane *p_b);
+ bool godot_plane_is_same(const Plane *p_a, const Plane *p_b);
+ bool godot_plane_is_equal_approx_any_side(const Plane *p_a, const Plane *p_b);
+@@ -68,12 +68,20 @@ struct [[nodiscard]] Plane {
+ 	}
+ 
+ 	_FORCE_INLINE_ void normalize() { godot_plane_normalize(this); }
+-	_FORCE_INLINE_ Plane normalized() const { return godot_plane_normalized(this); }
++	_FORCE_INLINE_ Plane normalized() const {
++		Plane result;
++		godot_plane_normalized(this, &result);
++		return result;
++	}
+ 
+ 	/* Plane-Point operations */
+ 
+ 	_FORCE_INLINE_ Vector3 get_center() const { return normal * d; }
+-	_FORCE_INLINE_ Vector3 get_any_perpendicular_normal() const { return godot_plane_get_any_perpendicular_normal(this); }
++	_FORCE_INLINE_ Vector3 get_any_perpendicular_normal() const {
++		Vector3 result;
++		godot_plane_get_any_perpendicular_normal(this, &result);
++		return result;
++	}
+ 
+ 	_FORCE_INLINE_ bool is_point_over(const Vector3 &p_point) const; ///< Point is over plane
+ 	_FORCE_INLINE_ real_t distance_to(const Vector3 &p_point) const;
+@@ -85,10 +93,10 @@ struct [[nodiscard]] Plane {
+ 		return godot_plane_intersect_3(this, &p_plane1, &p_plane2, r_result);
+ 	}
+ 	_FORCE_INLINE_ bool intersects_ray(const Vector3 &p_from, const Vector3 &p_dir, Vector3 *p_intersection) const {
+-		return godot_plane_intersects_ray(this, p_from, p_dir, p_intersection);
++		return godot_plane_intersects_ray(this, &p_from, &p_dir, p_intersection);
+ 	}
+ 	_FORCE_INLINE_ bool intersects_segment(const Vector3 &p_begin, const Vector3 &p_end, Vector3 *p_intersection) const {
+-		return godot_plane_intersects_segment(this, p_begin, p_end, p_intersection);
++		return godot_plane_intersects_segment(this, &p_begin, &p_end, p_intersection);
+ 	}
+ 
+ 	// For Variant bindings.
+@@ -151,7 +159,7 @@ Plane::Plane(const Vector3 &p_normal, const Vector3 &p_point) :
+ }
+ 
+ Plane::Plane(const Vector3 &p_point1, const Vector3 &p_point2, const Vector3 &p_point3, ClockDirection p_dir) {
+-	*this = godot_plane_from_points(p_point1, p_point2, p_point3, static_cast<int>(p_dir));
++	godot_plane_from_points(&p_point1, &p_point2, &p_point3, static_cast<int>(p_dir), this);
+ }
+ 
+ constexpr bool Plane::operator==(const Plane &p_plane) const {
+diff --git a/core/math/rust/src/ffi/aabb.rs b/core/math/rust/src/ffi/aabb.rs
+index ba3af84..38f014e 100644
+--- a/core/math/rust/src/ffi/aabb.rs
++++ b/core/math/rust/src/ffi/aabb.rs
+@@ -111,8 +111,8 @@ pub unsafe extern "C" fn godot_aabb_merge_with(aabb: *mut Aabb, other: *const Aa
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb) -> Aabb {
+-    (*a).intersection(&*b)
++pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb, out: *mut Aabb) {
++    out.write((*a).intersection(&*b));
+ }
+ 
+ /// # Safety
+@@ -122,12 +122,12 @@ pub unsafe extern "C" fn godot_aabb_intersection(a: *const Aabb, b: *const Aabb)
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_aabb_smits_intersect_ray(
+     aabb: *const Aabb,
+-    from: Vector3,
+-    dir: Vector3,
++    from: *const Vector3,
++    dir: *const Vector3,
+     t0: Real,
+     t1: Real,
+ ) -> bool {
+-    (*aabb).smits_intersect_ray(from, dir, t0, t1)
++    (*aabb).smits_intersect_ray(*from, *dir, t0, t1)
+ }
+ 
+ /// # Safety
+@@ -137,15 +137,15 @@ pub unsafe extern "C" fn godot_aabb_smits_intersect_ray(
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_aabb_find_intersects_ray(
+     aabb: *const Aabb,
+-    from: Vector3,
+-    dir: Vector3,
++    from: *const Vector3,
++    dir: *const Vector3,
+     r_inside: *mut bool,
+     r_intersection_point: *mut Vector3,
+     r_normal: *mut Vector3,
+ ) -> bool {
+     (*aabb).find_intersects_ray(
+-        from,
+-        dir,
++        *from,
++        *dir,
+         &mut *r_inside,
+         r_intersection_point.as_mut(),
+         r_normal.as_mut(),
+@@ -159,14 +159,14 @@ pub unsafe extern "C" fn godot_aabb_find_intersects_ray(
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_aabb_intersects_segment(
+     aabb: *const Aabb,
+-    from: Vector3,
+-    to: Vector3,
++    from: *const Vector3,
++    to: *const Vector3,
+     r_intersection_point: *mut Vector3,
+     r_normal: *mut Vector3,
+ ) -> bool {
+     (*aabb).intersects_segment(
+-        from,
+-        to,
++        *from,
++        *to,
+         r_intersection_point.as_mut(),
+         r_normal.as_mut(),
+     )
+@@ -229,8 +229,8 @@ pub unsafe extern "C" fn godot_aabb_inside_convex_shape(
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: Vector3) -> bool {
+-    (*aabb).has_point(point)
++pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: *const Vector3) -> bool {
++    (*aabb).has_point(*point)
+ }
+ 
+ /// # Safety
+@@ -238,8 +238,8 @@ pub unsafe extern "C" fn godot_aabb_has_point(aabb: *const Aabb, point: Vector3)
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: Vector3) -> Vector3 {
+-    (*aabb).get_support(dir)
++pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: *const Vector3, out: *mut Vector3) {
++    out.write((*aabb).get_support(*dir));
+ }
+ 
+ /// # Safety
+@@ -247,8 +247,8 @@ pub unsafe extern "C" fn godot_aabb_get_support(aabb: *const Aabb, dir: Vector3)
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_get_longest_axis(aabb: *const Aabb) -> Vector3 {
+-    (*aabb).get_longest_axis()
++pub unsafe extern "C" fn godot_aabb_get_longest_axis(aabb: *const Aabb, out: *mut Vector3) {
++    out.write((*aabb).get_longest_axis());
+ }
+ 
+ /// # Safety
+@@ -274,8 +274,8 @@ pub unsafe extern "C" fn godot_aabb_get_longest_axis_size(aabb: *const Aabb) ->
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_get_shortest_axis(aabb: *const Aabb) -> Vector3 {
+-    (*aabb).get_shortest_axis()
++pub unsafe extern "C" fn godot_aabb_get_shortest_axis(aabb: *const Aabb, out: *mut Vector3) {
++    out.write((*aabb).get_shortest_axis());
+ }
+ 
+ /// # Safety
+@@ -354,7 +354,8 @@ pub unsafe extern "C" fn godot_aabb_get_endpoint(
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_aabb_expand_to(aabb: *mut Aabb, vector: Vector3) {
++pub unsafe extern "C" fn godot_aabb_expand_to(aabb: *mut Aabb, vector: *const Vector3) {
++    let vector = *vector;
+     (*aabb).expand_to(vector);
+ }
+ 
+diff --git a/core/math/rust/src/ffi/plane.rs b/core/math/rust/src/ffi/plane.rs
+index acb5732..9f4baef 100644
+--- a/core/math/rust/src/ffi/plane.rs
++++ b/core/math/rust/src/ffi/plane.rs
+@@ -40,12 +40,18 @@ use super::*;
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_plane_from_points(
+-    p1: Vector3,
+-    p2: Vector3,
+-    p3: Vector3,
+-    dir: ClockDirection,
+-) -> Plane {
+-    Plane::from_points(p1, p2, p3, dir)
++    p1: *const Vector3,
++    p2: *const Vector3,
++    p3: *const Vector3,
++    dir: i32,
++    out: *mut Plane,
++) {
++    let dir = if dir == 0 {
++        ClockDirection::Clockwise
++    } else {
++        ClockDirection::CounterClockwise
++    };
++    out.write(Plane::from_points(*p1, *p2, *p3, dir));
+ }
+ 
+ /// # Safety
+@@ -62,8 +68,8 @@ pub unsafe extern "C" fn godot_plane_normalize(plane: *mut Plane) {
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane) -> Plane {
+-    (*plane).normalized()
++pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane, out: *mut Plane) {
++    out.write((*plane).normalized());
+ }
+ 
+ /// # Safety
+@@ -71,8 +77,8 @@ pub unsafe extern "C" fn godot_plane_normalized(plane: *const Plane) -> Plane {
+ /// except where null is explicitly accepted. Callbacks and handles must remain valid
+ /// for the call. Writable buffers must satisfy Rust aliasing requirements.
+ #[no_mangle]
+-pub unsafe extern "C" fn godot_plane_get_any_perpendicular_normal(plane: *const Plane) -> Vector3 {
+-    (*plane).get_any_perpendicular_normal()
++pub unsafe extern "C" fn godot_plane_get_any_perpendicular_normal(plane: *const Plane, out: *mut Vector3) {
++    out.write((*plane).get_any_perpendicular_normal());
+ }
+ 
+ /// # Safety
+@@ -96,11 +102,11 @@ pub unsafe extern "C" fn godot_plane_intersect_3(
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_plane_intersects_ray(
+     plane: *const Plane,
+-    from: Vector3,
+-    dir: Vector3,
++    from: *const Vector3,
++    dir: *const Vector3,
+     p_intersection: *mut Vector3,
+ ) -> bool {
+-    (*plane).intersects_ray(from, dir, p_intersection.as_mut())
++    (*plane).intersects_ray(*from, *dir, p_intersection.as_mut())
+ }
+ 
+ /// # Safety
+@@ -110,11 +116,11 @@ pub unsafe extern "C" fn godot_plane_intersects_ray(
+ #[no_mangle]
+ pub unsafe extern "C" fn godot_plane_intersects_segment(
+     plane: *const Plane,
+-    begin: Vector3,
+-    end: Vector3,
++    begin: *const Vector3,
++    end: *const Vector3,
+     p_intersection: *mut Vector3,
+ ) -> bool {
+-    (*plane).intersects_segment(begin, end, p_intersection.as_mut())
++    (*plane).intersects_segment(*begin, *end, p_intersection.as_mut())
+ }
+ 
+ /// # Safety
+diff --git a/core/math/rust/tests/abi_smoke.cpp b/core/math/rust/tests/abi_smoke.cpp
+index 93f5ada..51802b4 100644
+--- a/core/math/rust/tests/abi_smoke.cpp
++++ b/core/math/rust/tests/abi_smoke.cpp
+@@ -52,6 +52,14 @@ struct Color {
+ struct Aabb {
+ 	V3 position, size;
+ };
++struct Plane {
++	V3 normal;
++	Real d;
++};
++static_assert(sizeof(Plane) == 4 * sizeof(Real));
++static_assert(offsetof(Plane, d) == 3 * sizeof(Real));
++static_assert(sizeof(Aabb) == 6 * sizeof(Real));
++static_assert(offsetof(Aabb, size) == 3 * sizeof(Real));
+ struct Pcg {
+ 	uint64_t state, inc, seed, seq;
+ };
+@@ -59,6 +67,20 @@ extern "C" {
+ void godot_vector2_slerp(const V2 *, const V2 *, Real, V2 *);
+ void godot_vector3_bezier_interpolate(const V3 *, const V3 *, const V3 *, const V3 *, Real, V3 *);
+ Real godot_aabb_get_volume(const Aabb *);
++void godot_plane_from_points(const V3 *, const V3 *, const V3 *, int, Plane *);
++void godot_plane_normalized(const Plane *, Plane *);
++void godot_plane_get_any_perpendicular_normal(const Plane *, V3 *);
++bool godot_plane_intersects_ray(const Plane *, const V3 *, const V3 *, V3 *);
++bool godot_plane_intersects_segment(const Plane *, const V3 *, const V3 *, V3 *);
++void godot_aabb_intersection(const Aabb *, const Aabb *, Aabb *);
++void godot_aabb_get_support(const Aabb *, const V3 *, V3 *);
++void godot_aabb_get_longest_axis(const Aabb *, V3 *);
++void godot_aabb_get_shortest_axis(const Aabb *, V3 *);
++bool godot_aabb_smits_intersect_ray(const Aabb *, const V3 *, const V3 *, Real, Real);
++bool godot_aabb_find_intersects_ray(const Aabb *, const V3 *, const V3 *, bool *, V3 *, V3 *);
++bool godot_aabb_intersects_segment(const Aabb *, const V3 *, const V3 *, V3 *, V3 *);
++bool godot_aabb_has_point(const Aabb *, const V3 *);
++void godot_aabb_expand_to(Aabb *, const V3 *);
+ float godot_math_angle_difference_f32(float, float);
+ double godot_math_angle_difference_f64(double, double);
+ void godot_color_set_ok_hsl(float, float, float, float, Color *);
+@@ -67,7 +89,62 @@ void godot_random_pcg_seed(Pcg *, uint64_t);
+ uint32_t godot_random_pcg_rand(Pcg *);
+ int64_t godot_random_pcg_weighted(Pcg *, const float *, size_t);
+ }
++static bool equal_v3(const V3 &a, const V3 &b) {
++	return a.x == b.x && a.y == b.y && a.z == b.z;
++}
++
++static void test_plane_and_aabb() {
++	const V3 p1{ 0, 0, 2 }, p2{ 1, 0, 2 }, p3{ 0, 1, 2 };
++	Plane plane{};
++	godot_plane_from_points(&p1, &p2, &p3, 0, &plane);
++	assert(equal_v3(plane.normal, { 0, 0, -1 }) && plane.d == -2);
++	godot_plane_from_points(&p1, &p2, &p3, 1, &plane);
++	assert(equal_v3(plane.normal, { 0, 0, 1 }) && plane.d == 2);
++	const Plane unnormalized{ { 0, 0, 2 }, 4 };
++	godot_plane_normalized(&unnormalized, &plane);
++	assert(equal_v3(plane.normal, { 0, 0, 1 }) && plane.d == 2);
++	V3 result{};
++	godot_plane_get_any_perpendicular_normal(&plane, &result);
++	assert(equal_v3(result, { 1, 0, 0 }));
++	const V3 ray_from{ 1, 1, 4 }, ray_dir{ 0, 0, -1 }, ray_end{ 1, 1, 0 };
++	assert(godot_plane_intersects_ray(&plane, &ray_from, &ray_dir, &result));
++	assert(equal_v3(result, { 1, 1, 2 }));
++	assert(godot_plane_intersects_segment(&plane, &ray_from, &ray_end, &result));
++	assert(equal_v3(result, { 1, 1, 2 }));
++	assert(godot_plane_intersects_segment(&plane, &ray_from, &ray_end, nullptr));
++
++	const Aabb box{ { 0, 0, 0 }, { 2, 3, 4 } }, other{ { 1, 1, 1 }, { 2, 3, 4 } };
++	Aabb intersection{};
++	godot_aabb_intersection(&box, &other, &intersection);
++	assert(equal_v3(intersection.position, { 1, 1, 1 }) && equal_v3(intersection.size, { 1, 2, 3 }));
++	const V3 direction{ 1, -1, 1 };
++	godot_aabb_get_support(&box, &direction, &result);
++	assert(equal_v3(result, { 2, 0, 4 }));
++	godot_aabb_get_longest_axis(&box, &result);
++	assert(equal_v3(result, { 0, 0, 1 }));
++	godot_aabb_get_shortest_axis(&box, &result);
++	assert(equal_v3(result, { 1, 0, 0 }));
++	const V3 from{ -1, 1, 1 }, dir{ 1, 0, 0 }, end{ 3, 1, 1 };
++	assert(godot_aabb_smits_intersect_ray(&box, &from, &dir, 0, 10));
++	bool inside = true;
++	V3 normal{};
++	assert(godot_aabb_find_intersects_ray(&box, &from, &dir, &inside, &result, &normal));
++	assert(!inside && equal_v3(result, { 0, 1, 1 }) && equal_v3(normal, { -1, 0, 0 }));
++	assert(godot_aabb_intersects_segment(&box, &from, &end, &result, &normal));
++	assert(equal_v3(result, { 0, 1, 1 }) && equal_v3(normal, { -1, 0, 0 }));
++	assert(godot_aabb_intersects_segment(&box, &from, &end, nullptr, nullptr));
++	const V3 point{ 1, 1, 1 };
++	assert(godot_aabb_has_point(&box, &point));
++	assert(!godot_aabb_has_point(&box, &from));
++	Aabb expanded = box;
++	godot_aabb_expand_to(&expanded, &end);
++	assert(equal_v3(expanded.size, { 3, 3, 4 }));
++	godot_aabb_expand_to(&expanded, &expanded.position);
++	assert(equal_v3(expanded.size, { 3, 3, 4 }));
++}
++
+ int main() {
++	test_plane_and_aabb();
+ 	V2 a{ 1, 0 }, b{ 0, 1 }, out{};
+ 	godot_vector2_slerp(&a, &b, Real(0.5), &out);
+ 	assert(std::abs(out.x - Real(0.70710678118)) < 1e-5 && std::abs(out.y - out.x) < 1e-5);
+diff --git a/core/extension/gdextension_library_loader.cpp b/core/extension/gdextension_library_loader.cpp
+--- a/core/extension/gdextension_library_loader.cpp
++++ b/core/extension/gdextension_library_loader.cpp
+@@ -345,14 +345,15 @@
+ 		return ERR_INVALID_DATA;
+ 	}
+ 
++	const uint32_t engine_version[3] = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
+ 	bool compatible = true;
+ 	// Check version lexicographically.
+-	if (GODOT_VERSION_MAJOR != compatibility_minimum[0]) {
+-		compatible = GODOT_VERSION_MAJOR > compatibility_minimum[0];
+-	} else if (GODOT_VERSION_MINOR != compatibility_minimum[1]) {
+-		compatible = GODOT_VERSION_MINOR > compatibility_minimum[1];
++	if (engine_version[0] != compatibility_minimum[0]) {
++		compatible = engine_version[0] > compatibility_minimum[0];
++	} else if (engine_version[1] != compatibility_minimum[1]) {
++		compatible = engine_version[1] > compatibility_minimum[1];
+ 	} else {
+-		compatible = GODOT_VERSION_PATCH >= compatibility_minimum[2];
++		compatible = engine_version[2] >= compatibility_minimum[2];
+ 	}
+ 	if (!compatible) {
+ 		ERR_PRINT(vformat("GDExtension only compatible with Godot version %d.%d.%d or later: %s, but your Godot version is %d.%d.%d",
+@@ -376,17 +377,13 @@
+ 		}
+ 
+ 		compatible = true;
+-		if (GODOT_VERSION_MAJOR != compatibility_maximum[0]) {
+-			compatible = GODOT_VERSION_MAJOR < compatibility_maximum[0];
+-		} else if (GODOT_VERSION_MINOR != compatibility_maximum[1]) {
+-			compatible = GODOT_VERSION_MINOR < compatibility_maximum[1];
++		if (engine_version[0] != compatibility_maximum[0]) {
++			compatible = engine_version[0] < compatibility_maximum[0];
++		} else if (engine_version[1] != compatibility_maximum[1]) {
++			compatible = engine_version[1] < compatibility_maximum[1];
++		} else {
++			compatible = engine_version[2] <= compatibility_maximum[2];
+ 		}
+-#if GODOT_VERSION_PATCH
+-		// #if check to avoid -Wtype-limits warning when 0.
+-		else {
+-			compatible = GODOT_VERSION_PATCH <= compatibility_maximum[2];
+-		}
+-#endif
+ 
+ 		if (!compatible) {
+ 			ERR_PRINT(vformat("GDExtension only compatible with Godot version %s or earlier: %s, but your Godot version is %d.%d.%d",
