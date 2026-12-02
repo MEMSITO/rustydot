@@ -1,9 +1,9 @@
 name: Rustydot Math
 on:
   push:
-    paths: ['core/math/**', '.github/workflows/rustydot-math-ci.yml']
+    paths: ['core/math/**', 'tests/core/math/**', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
   pull_request:
-    paths: ['core/math/**', '.github/workflows/rustydot-math-ci.yml']
+    paths: ['core/math/**', 'tests/core/math/**', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,6 +29,7 @@ jobs:
           args=()
           if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi
           cargo +stable test --locked "${args[@]}"
+          cargo +stable test --release --locked "${args[@]}"
           cargo +stable build --release --locked "${args[@]}"
       - name: SCons target-selection tests
         if: runner.os == 'Linux'
@@ -93,6 +94,69 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke compilation/link failed' }
           & $exe
           if ($LASTEXITCODE -ne 0) { throw 'MSVC ABI smoke test failed' }
+  mingw:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [single, double]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/core/math/rust/target/ci-mingw
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup target add --toolchain stable x86_64-pc-windows-gnu
+      - name: MinGW ABI smoke test
+        run: |
+          set -eo pipefail
+          export PATH="/c/mingw64/bin:$PATH"
+          g++ --version
+          args=()
+          defines=()
+          if [[ '${{ matrix.precision }}' == double ]]; then
+            args+=(--features double_precision)
+            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
+          fi
+          triple=x86_64-pc-windows-gnu
+          cargo +stable rustc --release --locked --target "$triple" "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/math-native-libs.log"
+          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/math-native-libs.log" | tr -d '\r' | tail -n 1)
+          test -n "$native_libs"
+          read -r -a libs <<< "$native_libs"
+          g++ -std=c++17 "${defines[@]}" tests/abi_smoke.cpp "$CARGO_TARGET_DIR/$triple/release/libgodot_math.a" "${libs[@]}" -o "$RUNNER_TEMP/abi_smoke.exe"
+          "$RUNNER_TEMP/abi_smoke.exe"
+  engine-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [single, double]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: rustup toolchain install stable --profile minimal
+      - uses: ./.github/actions/godot-deps
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-bin
+      - name: Build engine with real C++ bindings
+        # Isolate math integration from the independent AccessKit runtime conflict.
+        run: scons platform=linuxbsd target=editor tests=yes precision=${{ matrix.precision }} accesskit=no dev_mode=yes debug_symbols=no -j2
+      - name: Run engine regression tests
+        run: |
+          set -euo pipefail
+          mapfile -t binaries < <(find bin -maxdepth 1 -type f -name '*.linuxbsd.editor*' -executable)
+          if [[ ${#binaries[@]} -ne 1 ]]; then
+            printf 'Expected exactly one editor binary, found %s\n' "${#binaries[@]}"
+            exit 1
+          fi
+          "${binaries[0]}" --headless --test --force-colors
   cross-check:
     runs-on: ubuntu-latest
     env:

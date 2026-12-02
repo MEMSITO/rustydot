@@ -100,4 +100,5 @@ rust_sources.append(env.Value(json.dumps(config, sort_keys=True)))
 rust_lib = env.Command(str(rust_lib_path), rust_sources, build_rust_math)
 env.Clean(rust_lib, str(rust_target_dir))
 env.Append(LIBS=[rust_lib[0]])
-env.AppendUnique(LIBS=rust_build.native_libraries(triple))
+# Keep system libraries after the Rust archive, including duplicates needed by GNU ld.
+env.Append(LIBS=rust_build.native_libraries(triple))

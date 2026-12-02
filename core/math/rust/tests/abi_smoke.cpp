@@ -162,7 +162,12 @@ int main() {
 	Pcg x{ 0, 0, 0, 54 }, y = x;
 	godot_random_pcg_seed(&x, 42);
 	godot_random_pcg_seed(&y, 42);
-	assert(godot_random_pcg_rand(&x) == godot_random_pcg_rand(&y));
+	// Reference PCG32 sequence for initstate=42, initseq=54.
+	const uint32_t expected[] = { 0xa15c02b7u, 0x7b47f409u, 0xba1d3330u, 0x83d2f293u, 0xbfa4784bu, 0xcbed606eu };
+	for (uint32_t value : expected) {
+		assert(godot_random_pcg_rand(&x) == value);
+		assert(godot_random_pcg_rand(&y) == value);
+	}
 	const float weights[]{ 0, 1, 0 };
 	assert(godot_random_pcg_weighted(&x, weights, 3) == 1);
 }
