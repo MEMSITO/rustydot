@@ -1,3 +1,4 @@
+using Godot;
 using System.IO;
 using System.Reflection;
 using Microsoft.CodeAnalysis.Testing;

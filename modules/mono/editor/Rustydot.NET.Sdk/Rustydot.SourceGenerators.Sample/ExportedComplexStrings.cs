@@ -1,5 +1,3 @@
-using Godot;
-
 namespace Rustydot.SourceGenerators.Sample
 {
     public partial class ExportedComplexStrings : Node

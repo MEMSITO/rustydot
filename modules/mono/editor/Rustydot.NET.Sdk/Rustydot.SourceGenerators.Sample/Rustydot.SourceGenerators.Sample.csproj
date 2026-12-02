@@ -22,6 +22,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="Godot" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\glue\RustydotSharp\RustydotSharp\RustydotSharp.csproj">
       <Private>False</Private>
     </ProjectReference>
