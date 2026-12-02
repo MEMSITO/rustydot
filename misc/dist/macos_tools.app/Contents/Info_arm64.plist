@@ -11,7 +11,7 @@
 	<key>CFBundleIconFile</key>
 	<string>RustydotLG.icns</string>
 	<key>CFBundleIconName</key>
-	<string>GodotLG</string>
+	<string>RustydotLG</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.rustydotengine.rustydot</string>
 	<key>CFBundleInfoDictionaryVersion</key>
