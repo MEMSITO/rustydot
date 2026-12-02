@@ -1,9 +1,9 @@
 name: Rustydot Math
 on:
   push:
-    paths: ['core/math/**', 'tests/core/math/**', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
+    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
   pull_request:
-    paths: ['core/math/**', 'tests/core/math/**', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
+    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/godot-deps/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -145,9 +145,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwayland-bin
-      - name: Build engine with real C++ bindings
-        # Isolate math integration from the independent AccessKit runtime conflict.
-        run: scons platform=linuxbsd target=editor tests=yes precision=${{ matrix.precision }} accesskit=no dev_mode=yes debug_symbols=no -j2
+      - name: Install matching AccessKit SDK and source
+        run: python3 misc/scripts/install_accesskit.py
+      - name: Build engine with real C++ bindings and AccessKit
+        run: scons platform=linuxbsd target=editor tests=yes precision=${{ matrix.precision }} accesskit=yes dev_mode=yes debug_symbols=no -j2
       - name: Run engine regression tests
         run: |
           set -euo pipefail
@@ -157,6 +158,58 @@ jobs:
             exit 1
           fi
           "${binaries[0]}" --headless --test --force-colors
+  accesskit-link:
+    # One executable must call both Rust subsystems without duplicate runtimes.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        precision: [single, double]
+    defaults:
+      run:
+        shell: bash
+        working-directory: core/math/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AccessKit/accesskit-c
+          ref: 8b6ed37c20ed4c59390e253407983333053662ba
+          path: core/math/rust/target/accesskit-ci-source
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Link both Rust APIs in the same C++ executable
+        run: |
+          set -eo pipefail
+          if [[ '${{ runner.os }}' == Windows ]]; then
+            export PATH="/c/mingw64/bin:$PATH"
+            triple=x86_64-pc-windows-gnu
+            compiler=g++
+            exe="$RUNNER_TEMP/accesskit-smoke.exe"
+          elif [[ '${{ runner.os }}' == macOS ]]; then
+            triple=$(rustc +stable -vV | sed -n 's/^host: //p')
+            compiler=clang++
+            exe="$RUNNER_TEMP/accesskit-smoke"
+          else
+            triple=x86_64-unknown-linux-gnu
+            compiler=g++
+            exe="$RUNNER_TEMP/accesskit-smoke"
+          fi
+          rustup target add --toolchain stable "$triple"
+          args=()
+          defines=(-DRUSTYDOT_ACCESSKIT_SMOKE)
+          if [[ '${{ matrix.precision }}' == double ]]; then
+            args+=(--features double_precision)
+            defines+=(-DRUSTYDOT_DOUBLE_PRECISION)
+          fi
+          python ../rust_accesskit.py target/accesskit-ci-source . target/accesskit-ci-combined
+          cargo +stable rustc --release --locked --target "$triple" --target-dir target/accesskit-ci-build --manifest-path target/accesskit-ci-combined/Cargo.toml "${args[@]}" -- --print native-static-libs 2>&1 | tee "$RUNNER_TEMP/accesskit-native-libs.log"
+          native_libs=$(sed -n 's/^.*native-static-libs: //p' "$RUNNER_TEMP/accesskit-native-libs.log" | tr -d '\r' | tail -n 1)
+          test -n "$native_libs"
+          read -r -a libs <<< "$native_libs"
+          "$compiler" -std=c++17 "${defines[@]}" -Itarget/accesskit-ci-source/include tests/abi_smoke.cpp "target/accesskit-ci-build/$triple/release/libgodot_math_accesskit.a" "${libs[@]}" -o "$exe"
+          "$exe"
   cross-check:
     runs-on: ubuntu-latest
     env:

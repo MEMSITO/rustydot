@@ -17,8 +17,37 @@ math_dir = Path(Dir("rust").srcnode().abspath).parent
 spec = importlib.util.spec_from_file_location("rustydot_math_build", math_dir / "rust_build.py")
 rust_build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rust_build)
+accesskit_spec = importlib.util.spec_from_file_location("rustydot_accesskit", math_dir / "rust_accesskit.py")
+rust_accesskit = importlib.util.module_from_spec(accesskit_spec)
+accesskit_spec.loader.exec_module(rust_accesskit)
 
 rust_dir = math_dir / "rust"
+# Only these platform detectors currently enable the AccessKit C driver.
+combined_accesskit = bool(env.get("accesskit", False)) and env["platform"] in (
+    "linuxbsd",
+    "windows",
+    "macos",
+    "android",
+    "ios",
+)
+accesskit_source = None
+if combined_accesskit:
+    sdk_dir = Path(env["accesskit_sdk_path"])
+    if not sdk_dir.is_absolute():
+        sdk_dir = math_dir.parents[1] / sdk_dir
+    accesskit_source = sdk_dir / "source"
+    if not (accesskit_source / "Cargo.toml").is_file() or not (accesskit_source / "Cargo.lock").is_file():
+        raise RuntimeError(
+            "Rustydot needs matching AccessKit source. Run python misc/scripts/install_accesskit.py "
+            "and point accesskit_sdk_path to the installed SDK."
+        )
+    env["RUSTYDOT_ACCESSKIT_COMBINED"] = True
+    # Detectors add the independent SDK archive before this SCsub runs.
+    # Keep the SDK headers and platform system libraries, not its Rust archive.
+    env.Replace(LIBS=[lib for lib in env.get("LIBS", []) if str(lib) != "accesskit"])
+    env.Replace(
+        LINKFLAGS=[flag for flag in env.get("LINKFLAGS", []) if str(flag) not in ("accesskit.lib", "-laccesskit")]
+    )
 process_env = os.environ.copy()
 # Preserve compiler/SDK environment configured by the platform detector.
 process_env.update({
@@ -63,6 +92,8 @@ config = {
     "triple": triple,
     "profile": profile,
     "precision": env["precision"],
+    "accesskit_combined": str(accesskit_source) if combined_accesskit else None,
+    "accesskit_revision": rust_accesskit.ACCESSKIT_REV if combined_accesskit else None,
     "static_crt": static_crt,
     "cargo": cargo,
     "cargo_version": tool_version([cargo, "--version"]),
@@ -71,11 +102,20 @@ config = {
 }
 rust_target_dir, rust_lib_path = rust_build.cargo_paths(rust_dir, config)
 command = rust_build.cargo_command(cargo, rust_dir, rust_target_dir, config)
+if combined_accesskit:
+    combined_dir = rust_target_dir / "combined-source"
+    rust_lib_path = rust_lib_path.with_name(rust_accesskit.library_filename(triple))
+    command[command.index("--manifest-path") + 1] = str(combined_dir / "Cargo.toml")
 
 
 def build_rust_math(target, source, env):
     print(f"Building Rust math ({triple}, {config['precision']}, {profile})")
     try:
+        if process_env.get("GITHUB_ACTIONS") == "true":
+            # Cross-target std is not preinstalled on every runner.
+            subprocess.check_call(["rustup", "target", "add", triple], cwd=str(rust_dir), env=process_env)
+        if combined_accesskit:
+            rust_accesskit.prepare_combined_source(accesskit_source, rust_dir, combined_dir)
         subprocess.check_call(command, cwd=str(rust_dir), env=process_env)
     except FileNotFoundError as exc:
         raise RuntimeError("Rustydot math requires Cargo and a Rust toolchain in PATH") from exc
@@ -85,7 +125,9 @@ def build_rust_math(target, source, env):
 
 
 rust_sources = rust_build.rust_dependencies(rust_dir)
-rust_sources += [str(math_dir / "SCsub"), str(math_dir / "rust_build.py")]
+rust_sources += [str(math_dir / "SCsub"), str(math_dir / "rust_build.py"), str(math_dir / "rust_accesskit.py")]
+if combined_accesskit:
+    rust_sources += rust_build.rust_dependencies(accesskit_source)
 if process_env.get("CARGO_HOME"):
     cargo_home = Path(process_env["CARGO_HOME"])
 else:
@@ -101,4 +143,14 @@ rust_lib = env.Command(str(rust_lib_path), rust_sources, build_rust_math)
 env.Clean(rust_lib, str(rust_target_dir))
 env.Append(LIBS=[rust_lib[0]])
 # Keep system libraries after the Rust archive, including duplicates needed by GNU ld.
-env.Append(LIBS=rust_build.native_libraries(triple))
+native_libs = rust_build.native_libraries(triple)
+if "-windows-" in triple:
+    native_libs += ["synchronization"]
+    if combined_accesskit:
+        native_libs += ["runtimeobject", "propsys", "oleaut32", "ole32", "user32"]
+if triple.endswith("-windows-msvc"):
+    # SCons adds the Godot-specific build suffix to bare names in LIBS.
+    env.AppendUnique(LINKFLAGS=[name + ".lib" for name in native_libs])
+elif env["platform"] != "ios":
+    # iOS combines archives with libtool; Xcode resolves system frameworks.
+    env.Append(LIBS=native_libs)

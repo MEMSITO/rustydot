@@ -35,6 +35,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#ifdef RUSTYDOT_ACCESSKIT_SMOKE
+#include <accesskit.h>
+#endif
 #ifdef RUSTYDOT_DOUBLE_PRECISION
 using Real = double;
 #else
@@ -144,6 +147,14 @@ static void test_plane_and_aabb() {
 }
 
 int main() {
+#ifdef RUSTYDOT_ACCESSKIT_SMOKE
+	// Force the linker and executable to use the real AccessKit C API as well
+	// as the math API. Merely linking an unused archive would not test this.
+	accesskit_node *node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
+	assert(node != nullptr);
+	accesskit_node_set_label(node, "Rustydot combined staticlib");
+	accesskit_node_free(node);
+#endif
 	test_plane_and_aabb();
 	V2 a{ 1, 0 }, b{ 0, 1 }, out{};
 	godot_vector2_slerp(&a, &b, Real(0.5), &out);
