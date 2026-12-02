@@ -1,7 +1,14 @@
 name: Rustydot Math
 on:
   push:
-    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
+    paths:
+      - 'core/math/**'
+      - 'tests/core/**'
+      - 'misc/scripts/install_accesskit.py'
+      - 'platform_methods.py'
+      - 'version.py'
+      - '.github/workflows/rustydot-math-ci.yml'
+      - '.github/actions/rustydot-deps/**'
   pull_request:
     paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
   workflow_dispatch:
