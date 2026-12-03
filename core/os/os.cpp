@@ -36,7 +36,9 @@
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/json.h"
+#include "core/io/marshalls.h"
 #include "core/os/midi_driver.h"
+#include "core/os/os_rust.h"
 #include "core/version_generated.gen.h"
 
 #include <cstdarg>
@@ -243,49 +245,22 @@ uint64_t OS::get_embedded_pck_offset() const {
 
 // Default boot screen rect scale mode is "Keep Aspect Centered"
 Rect2 OS::calculate_boot_screen_rect(const Size2 &p_window_size, const Size2 &p_imgrect_size) const {
-	Rect2 screenrect;
-	if (p_window_size.width > p_window_size.height) {
-		// Scale horizontally.
-		screenrect.size.y = p_window_size.height;
-		screenrect.size.x = p_imgrect_size.x * p_window_size.height / p_imgrect_size.y;
-		screenrect.position.x = (p_window_size.width - screenrect.size.x) / 2;
-	} else {
-		// Scale vertically.
-		screenrect.size.x = p_window_size.width;
-		screenrect.size.y = p_imgrect_size.y * p_window_size.width / p_imgrect_size.x;
-		screenrect.position.y = (p_window_size.height - screenrect.size.y) / 2;
-	}
-	return screenrect;
+	Rect2 rect;
+	godot_os_boot_rect(p_window_size.x, p_window_size.y, p_imgrect_size.x, p_imgrect_size.y, &rect);
+	return rect;
 }
 
-// Helper function to ensure that a dir name/path will be valid on the OS
 String OS::get_safe_dir_name(const String &p_dir_name, bool p_allow_paths) const {
-	String safe_dir_name = p_dir_name;
-	Vector<String> invalid_chars = String(": * ? \" < > |").split(" ");
-	if (p_allow_paths) {
-		// Dir separators are allowed, but disallow ".." to avoid going up the filesystem
-		invalid_chars.push_back("..");
-		safe_dir_name = safe_dir_name.replace_char('\\', '/').replace("//", "/").strip_edges();
-	} else {
-		invalid_chars.push_back("/");
-		invalid_chars.push_back("\\");
-		safe_dir_name = safe_dir_name.strip_edges();
-
-		// These directory names are invalid.
-		if (safe_dir_name == ".") {
-			safe_dir_name = "dot";
-		} else if (safe_dir_name == "..") {
-			safe_dir_name = "twodots";
-		}
+	String result;
+	// The longest expansion is ".." to "twodots".
+	ERR_FAIL_COND_V(result.resize_uninitialized(int64_t(MAX(7, p_dir_name.length())) + 1) != OK, String());
+	const size_t len = godot_os_safe_dir_name(p_dir_name.get_data(), p_dir_name.length(), p_allow_paths, result.ptrw());
+	if (!len) {
+		return String();
 	}
-
-	for (int i = 0; i < invalid_chars.size(); i++) {
-		safe_dir_name = safe_dir_name.replace(invalid_chars[i], "-");
-	}
-
-	// Trim trailing periods from the returned value as it's not valid for folder names on Windows.
-	// This check is still applied on non-Windows platforms so the returned value is consistent across platforms.
-	return safe_dir_name.rstrip(".");
+	result.ptrw()[len] = 0;
+	result.resize_uninitialized(len + 1);
+	return result;
 }
 
 // Path to data, config, cache, etc. OS-specific folders
@@ -474,160 +449,31 @@ bool OS::has_feature(const String &p_feature) {
 		return true;
 	}
 
-	if (p_feature == "movie") {
-		return _writing_movie;
-	}
-
+	RustOsFeatures features{};
 #ifdef DEBUG_ENABLED
-	if (p_feature == "debug") {
-		return true;
-	}
-#endif // DEBUG_ENABLED
-
+	features.debug = true;
+#endif
 #ifdef TOOLS_ENABLED
-	if (p_feature == "editor") {
-		return true;
-	}
-	if (p_feature == "editor_hint") {
-		return _in_editor;
-	} else if (p_feature == "editor_runtime") {
-		return !_in_editor;
-	} else if (p_feature == "embedded_in_editor") {
-		return _embedded_in_editor;
-	}
-#else
-	if (p_feature == "template") {
-		return true;
-	}
-#ifdef DEBUG_ENABLED
-	if (p_feature == "template_debug") {
-		return true;
-	}
-#else
-	if (p_feature == "template_release" || p_feature == "release") {
-		return true;
-	}
-#endif // DEBUG_ENABLED
-#endif // TOOLS_ENABLED
-
-#ifdef REAL_T_IS_DOUBLE
-	if (p_feature == "double") {
-		return true;
-	}
-#else
-	if (p_feature == "single") {
-		return true;
-	}
-#endif // REAL_T_IS_DOUBLE
-
-	if (sizeof(void *) == 8 && p_feature == "64") {
-		return true;
-	}
-	if (sizeof(void *) == 4 && p_feature == "32") {
-		return true;
-	}
-#if defined(__x86_64) || defined(__x86_64__) || defined(__amd64__) || defined(__i386) || defined(__i386__) || defined(_M_IX86) || defined(_M_X64)
-#if defined(__x86_64) || defined(__x86_64__) || defined(__amd64__) || defined(_M_X64)
-#if defined(MACOS_ENABLED)
-	if (p_feature == "universal") {
-		return true;
-	}
+	features.tools = true;
 #endif
-	if (p_feature == "x86_64") {
-		return true;
-	}
-#elif defined(__i386) || defined(__i386__) || defined(_M_IX86)
-	if (p_feature == "x86_32") {
-		return true;
-	}
+#ifdef THREADS_ENABLED
+	features.threads = true;
 #endif
-	if (p_feature == "x86") {
-		return true;
-	}
-#elif defined(__arm__) || defined(__aarch64__) || defined(_M_ARM) || defined(_M_ARM64)
-#if defined(__aarch64__) || defined(_M_ARM64)
-#if defined(MACOS_ENABLED)
-	if (p_feature == "universal") {
-		return true;
-	}
-#endif
-	if (p_feature == "arm64") {
-		return true;
-	}
-#elif defined(__arm__) || defined(_M_ARM)
-	if (p_feature == "arm32") {
-		return true;
-	}
-#endif
-#if defined(__ARM_ARCH_7A__)
-	if (p_feature == "armv7a" || p_feature == "armv7") {
-		return true;
-	}
-#endif
-#if defined(__ARM_ARCH_7S__)
-	if (p_feature == "armv7s" || p_feature == "armv7") {
-		return true;
-	}
-#endif
-	if (p_feature == "arm") {
-		return true;
-	}
-#elif defined(__riscv)
-#if __riscv_xlen == 8
-	if (p_feature == "rv64") {
-		return true;
-	}
-#endif
-	if (p_feature == "riscv") {
-		return true;
-	}
-#elif defined(__powerpc__)
-#if defined(__powerpc64__)
-	if (p_feature == "ppc64") {
-		return true;
-	}
-#endif
-	if (p_feature == "ppc") {
-		return true;
-	}
-#elif defined(__wasm__)
-#if defined(__wasm64__)
-	if (p_feature == "wasm64") {
-		return true;
-	}
-#elif defined(__wasm32__)
-	if (p_feature == "wasm32") {
-		return true;
-	}
-#endif
-	if (p_feature == "wasm") {
-		return true;
-	}
-#elif defined(__loongarch64)
-	if (p_feature == "loongarch64") {
-		return true;
-	}
-#endif
-
 #if defined(IOS_SIMULATOR) || defined(VISIONOS_SIMULATOR)
-	if (p_feature == "simulator") {
-		return true;
-	}
+	features.simulator = true;
 #endif
-
-	if (p_feature == "threads") {
-#ifdef THREADS_ENABLED
-		return true;
-#else
-		return false;
+#ifdef __ARM_ARCH_7A__
+	features.armv7a = true;
 #endif
-	}
-	if (p_feature == "nothreads") {
-#ifdef THREADS_ENABLED
-		return false;
-#else
-		return true;
+#ifdef __ARM_ARCH_7S__
+	features.armv7s = true;
 #endif
+	features.movie = _writing_movie;
+	features.editor_hint = _in_editor;
+	features.embedded = _embedded_in_editor;
+	const int32_t result = godot_os_feature(p_feature.get_data(), p_feature.length(), &features);
+	if (result >= 0) {
+		return result != 0;
 	}
 
 	if (_check_internal_feature_support(p_feature)) {
@@ -687,20 +533,16 @@ void OS::close_midi_inputs() {
 	}
 }
 
+static uint64_t get_dynamic_frame_delay(const OS *p_os, bool p_can_draw) {
+	const int idle_usec = (p_os->is_in_low_processor_usage_mode() || !p_can_draw) ? p_os->get_low_processor_usage_mode_sleep_usec() : 0;
+	const Engine *engine = Engine::get_singleton();
+	return godot_os_dynamic_delay(idle_usec, engine->is_editor_hint() ? 0 : engine->get_max_fps());
+}
+
 uint64_t OS::get_frame_delay(bool p_can_draw) const {
 	const uint32_t frame_delay = Engine::get_singleton()->get_frame_delay();
 
-	// Add a dynamic frame delay to decrease CPU/GPU usage. This takes the
-	// previous frame time into account for a smoother result.
-	uint64_t dynamic_delay = 0;
-	if (is_in_low_processor_usage_mode() || !p_can_draw) {
-		dynamic_delay = get_low_processor_usage_mode_sleep_usec();
-	}
-	const int max_fps = Engine::get_singleton()->get_max_fps();
-	if (max_fps > 0 && !Engine::get_singleton()->is_editor_hint()) {
-		// Override the low processor usage mode sleep delay if the target FPS is lower.
-		dynamic_delay = MAX(dynamic_delay, (uint64_t)(1000000 / max_fps));
-	}
+	const uint64_t dynamic_delay = get_dynamic_frame_delay(this, p_can_draw);
 
 	return frame_delay + dynamic_delay;
 }
@@ -715,17 +557,7 @@ void OS::add_frame_delay(bool p_can_draw, bool p_wake_for_events) {
 		delay_usec(frame_delay * 1000);
 	}
 
-	// Add a dynamic frame delay to decrease CPU/GPU usage. This takes the
-	// previous frame time into account for a smoother result.
-	uint64_t dynamic_delay = 0;
-	if (is_in_low_processor_usage_mode() || !p_can_draw) {
-		dynamic_delay = get_low_processor_usage_mode_sleep_usec();
-	}
-	const int max_fps = Engine::get_singleton()->get_max_fps();
-	if (max_fps > 0 && !Engine::get_singleton()->is_editor_hint()) {
-		// Override the low processor usage mode sleep delay if the target FPS is lower.
-		dynamic_delay = MAX(dynamic_delay, (uint64_t)(1000000 / max_fps));
-	}
+	const uint64_t dynamic_delay = get_dynamic_frame_delay(this, p_can_draw);
 
 	if (dynamic_delay > 0) {
 		target_ticks += dynamic_delay;
@@ -736,7 +568,7 @@ void OS::add_frame_delay(bool p_can_draw, bool p_wake_for_events) {
 		}
 
 		current_ticks = get_ticks_usec();
-		target_ticks = MIN(MAX(target_ticks, current_ticks - dynamic_delay), current_ticks + dynamic_delay);
+		target_ticks = godot_os_adjust_frame_target(target_ticks, current_ticks, dynamic_delay);
 	}
 }
 
@@ -772,20 +604,14 @@ String OS::get_benchmark_file() {
 
 void OS::benchmark_begin_measure(const String &p_context, const String &p_what) {
 #ifdef TOOLS_ENABLED
-	Pair<String, String> mark_key(p_context, p_what);
-	ERR_FAIL_COND_MSG(benchmark_marks_from.has(mark_key), vformat("Benchmark key '%s:%s' already exists.", p_context, p_what));
-
-	benchmark_marks_from[mark_key] = OS::get_singleton()->get_ticks_usec();
+	const bool added = godot_os_benchmark_mark(benchmark_marks, p_context.get_data(), p_context.length(), p_what.get_data(), p_what.length(), get_ticks_usec(), true);
+	ERR_FAIL_COND_MSG(!added, vformat("Benchmark key '%s:%s' already exists.", p_context, p_what));
 #endif
 }
 void OS::benchmark_end_measure(const String &p_context, const String &p_what) {
 #ifdef TOOLS_ENABLED
-	Pair<String, String> mark_key(p_context, p_what);
-	ERR_FAIL_COND_MSG(!benchmark_marks_from.has(mark_key), vformat("Benchmark key '%s:%s' doesn't exist.", p_context, p_what));
-
-	uint64_t total = OS::get_singleton()->get_ticks_usec() - benchmark_marks_from[mark_key];
-	double total_f = double(total) / double(1000000);
-	benchmark_marks_final[mark_key] = total_f;
+	const bool found = godot_os_benchmark_mark(benchmark_marks, p_context.get_data(), p_context.length(), p_what.get_data(), p_what.length(), get_ticks_usec(), false);
+	ERR_FAIL_COND_MSG(!found, vformat("Benchmark key '%s:%s' doesn't exist.", p_context, p_what));
 #endif
 }
 
@@ -798,25 +624,26 @@ void OS::benchmark_dump() {
 	if (!benchmark_file.is_empty()) {
 		Ref<FileAccess> f = FileAccess::open(benchmark_file, FileAccess::WRITE);
 		if (f.is_valid()) {
-			Dictionary benchmark_marks;
-			for (const KeyValue<Pair<String, String>, double> &E : benchmark_marks_final) {
-				const String mark_key = vformat("[%s] %s", E.key.first, E.key.second);
-				benchmark_marks[mark_key] = E.value;
-			}
+			Dictionary values;
+			godot_os_benchmark_results(benchmark_marks, &values, [](void *p_ctx, const char32_t *p_context, size_t p_context_len, const char32_t *p_name, size_t p_name_len, double p_elapsed) {
+				const String key = vformat("[%s] %s", String::utf32_unchecked(Span(p_context, p_context_len)), String::utf32_unchecked(Span(p_name, p_name_len)));
+				(*static_cast<Dictionary *>(p_ctx))[key] = p_elapsed;
+			});
 
 			Ref<JSON> json;
 			json.instantiate();
-			f->store_string(json->stringify(benchmark_marks, "\t", false, true));
+			f->store_string(json->stringify(values, "\t", false, true));
 		}
 	} else {
 		HashMap<String, String> results;
-		for (const KeyValue<Pair<String, String>, double> &E : benchmark_marks_final) {
-			if (E.key.first == "Startup" && !results.has(E.key.first)) {
-				results.insert(E.key.first, "", true); // Hack to make sure "Startup" always comes first.
+		godot_os_benchmark_results(benchmark_marks, &results, [](void *p_ctx, const char32_t *p_context, size_t p_context_len, const char32_t *p_name, size_t p_name_len, double p_elapsed) {
+			HashMap<String, String> &groups = *static_cast<HashMap<String, String> *>(p_ctx);
+			const String context = String::utf32_unchecked(Span(p_context, p_context_len));
+			if (context == "Startup" && !groups.has(context)) {
+				groups.insert(context, "", true); // Show startup timings first.
 			}
-
-			results[E.key.first] += vformat("\t\t- %s: %.3f msec.\n", E.key.second, (E.value * 1000));
-		}
+			groups[context] += vformat("\t\t- %s: %.3f msec.\n", String::utf32_unchecked(Span(p_name, p_name_len)), p_elapsed * 1000);
+		});
 
 		print_line("BENCHMARK:");
 		for (const KeyValue<String, String> &E : results) {
@@ -826,285 +653,43 @@ void OS::benchmark_dump() {
 #endif
 }
 
-Vector<String> OS::_read_elf_debug_id(const Ref<FileAccess> &p_f) const {
-	// Read program architecture bits from class field.
-	int bits = p_f->get_8() * 32;
-
-	// Get info about the section header table.
-	int64_t section_table_pos;
-	int64_t section_header_size;
-	if (bits == 32) {
-		section_header_size = 40;
-		p_f->seek(0x20);
-		section_table_pos = p_f->get_32();
-		p_f->seek(0x30);
-	} else { // 64
-		section_header_size = 64;
-		p_f->seek(0x28);
-		section_table_pos = p_f->get_64();
-		p_f->seek(0x3c);
-	}
-	int num_sections = p_f->get_16();
-	int string_section_idx = p_f->get_16();
-
-	// Load the strings table.
-	uint8_t *strings;
-	{
-		// Jump to the strings section header.
-		p_f->seek(section_table_pos + string_section_idx * section_header_size);
-
-		// Read strings data size and offset.
-		int64_t string_data_pos;
-		int64_t string_data_size;
-		if (bits == 32) {
-			p_f->seek(p_f->get_position() + 0x10);
-			string_data_pos = p_f->get_32();
-			string_data_size = p_f->get_32();
-		} else { // 64
-			p_f->seek(p_f->get_position() + 0x18);
-			string_data_pos = p_f->get_64();
-			string_data_size = p_f->get_64();
-		}
-		ERR_FAIL_COND_V(string_data_pos == 0 || string_data_size == 0, Vector<String>());
-
-		// Read strings data.
-		p_f->seek(string_data_pos);
-		strings = (uint8_t *)memalloc(string_data_size);
-		ERR_FAIL_NULL_V(strings, Vector<String>());
-		p_f->get_buffer(strings, string_data_size);
-	}
-
-	Vector<String> ids;
-	// Search for the ".note.gnu.build-id" section.
-	for (int i = 0; i < num_sections; ++i) {
-		int64_t section_header_pos = section_table_pos + i * section_header_size;
-		p_f->seek(section_header_pos);
-
-		uint32_t name_offset = p_f->get_32();
-		if (strcmp((char *)strings + name_offset, ".note.gnu.build-id") == 0) {
-			// ".note.gnu.build-id" section found.
-
-			int64_t link_start = 0;
-			if (bits == 32) {
-				p_f->seek(section_header_pos + 0x10);
-				link_start = p_f->get_32();
-			} else { // 64
-				p_f->seek(section_header_pos + 0x18);
-				link_start = p_f->get_64();
-			}
-			p_f->seek(link_start);
-
-			uint32_t name_size = p_f->get_32();
-			uint32_t data_size = p_f->get_32();
-			p_f->get_32(); // Type, skip.
-			if (data_size == 0) {
-				continue;
-			}
-			p_f->seek(p_f->get_position() + name_size);
-			// 160-bit SHA-1.
-			PackedByteArray id = p_f->get_buffer(data_size);
-			ids.push_back(String::hex_encode_buffer(id.ptr(), id.size()));
-			break;
-		}
-	}
-
-	memfree(strings);
-	return ids;
-}
-
-Vector<String> OS::_read_pe_debug_id(const Ref<FileAccess> &p_f) const {
-	// Jump to the PE header and check the magic number.
-	{
-		p_f->seek(0x3c);
-		uint32_t pe_pos = p_f->get_32();
-
-		p_f->seek(pe_pos);
-		uint32_t magic = p_f->get_32();
-		ERR_FAIL_COND_V(magic != 0x00004550, Vector<String>());
-	}
-
-	// Process header.
-	int num_sections = 0;
-
-	int64_t header_pos = p_f->get_position();
-	int64_t opt_header_pos = 0;
-	{
-		p_f->seek(header_pos + 2);
-		num_sections = p_f->get_16();
-		p_f->seek(header_pos + 16);
-		uint16_t opt_header_size = p_f->get_16();
-		opt_header_pos = p_f->get_position() + 2;
-		// Skip rest of header + optional header to go to the section headers.
-		p_f->seek(opt_header_pos + opt_header_size);
-	}
-
-	// Search for the ".buildid" section.
-	int64_t dbg_off = 0;
-	int64_t dbg_size = 0;
-	int64_t section_table_pos = p_f->get_position();
-	for (int i = 0; i < num_sections; i++) {
-		int64_t section_header_pos = section_table_pos + i * 40;
-		p_f->seek(section_header_pos);
-
-		uint8_t section_name[9];
-		p_f->get_buffer(section_name, 8);
-		section_name[8] = 0x00;
-		if (strcmp((char *)section_name, ".buildid") == 0) {
-			p_f->seek(section_table_pos + i * 40 + 16);
-			dbg_size = p_f->get_32();
-			p_f->seek(section_table_pos + i * 40 + 20);
-			dbg_off = p_f->get_32();
-			break;
-		}
-	}
-
-	Vector<String> ids;
-	for (uint32_t pos = dbg_off; pos < dbg_off + dbg_size; pos += 28) {
-		p_f->seek(pos + 12);
-		uint32_t rec_type = p_f->get_32();
-		uint32_t rec_size = p_f->get_32();
-		p_f->get_32();
-		uint32_t rec_offset = p_f->get_32();
-		if (rec_type == 0x00000002) {
-			// TYPE_CODEVIEW
-			p_f->seek(rec_offset);
-			uint32_t cv_signature = p_f->get_32();
-			uint32_t cv_size = 0;
-			if (cv_signature == 0x53445352) {
-				// RSDS
-				cv_size = rec_size - 4;
-			} else {
-				continue;
-			}
-			if (cv_size == 21) {
-				// UUID + 1
-				uint32_t uuid_1 = p_f->get_32();
-				uint16_t uuid_2 = p_f->get_16();
-				uint16_t uuid_3 = p_f->get_16();
-				uint16_t uuid_4 = p_f->get_16();
-				PackedByteArray uuid_5 = p_f->get_buffer(6);
-				uint32_t uuid_6 = p_f->get_32();
-				ids.push_back(vformat("%08x-%04x-%04x-%04x-%s-%x", uuid_1, uuid_2, uuid_3, uuid_4, String::hex_encode_buffer(uuid_5.ptr(), uuid_5.size()), uuid_6));
-			} else {
-				// Unknown ID type, read as is.
-				PackedByteArray id = p_f->get_buffer(cv_size);
-				ids.push_back(String::hex_encode_buffer(id.ptr(), id.size()));
-			}
-			break;
-		}
-	}
-
-	p_f->close();
-	return ids;
-}
-
-Vector<String> OS::_read_macho_debug_id(const Ref<FileAccess> &p_f) const {
-	Vector<uint64_t> offsets;
-	Vector<String> ids;
-
-	p_f->seek(0);
-	uint32_t magic = p_f->get_32();
-	if (magic == 0xbebafeca || magic == 0xcafebabe || magic == 0xbfbafeca || magic == 0xcafebabf) {
-		// LipO.
-		bool swap = (magic == 0xbebafeca || magic == 0xbfbafeca);
-		bool is64 = (magic == 0xbfbafeca || magic == 0xcafebabf);
-		uint32_t fat_archs = p_f->get_32();
-		if (swap) {
-			fat_archs = BSWAP32(fat_archs);
-		}
-		for (uint32_t i = 0; i < fat_archs; i++) {
-			p_f->seek(p_f->get_position() + 2 * 4);
-			if (is64) {
-				uint64_t fat_offset = p_f->get_64();
-				if (swap) {
-					fat_offset = BSWAP64(fat_offset);
-				}
-				offsets.push_back(fat_offset);
-				p_f->seek(p_f->get_position() + 4 * 4);
-			} else {
-				uint32_t fat_offset = p_f->get_32();
-				if (swap) {
-					fat_offset = BSWAP32(fat_offset);
-				}
-				offsets.push_back(fat_offset);
-				p_f->seek(p_f->get_position() + 2 * 4);
-			}
-		}
-	} else {
-		offsets.push_back(0);
-	}
-	for (uint32_t i = 0; i < offsets.size(); i++) {
-		// MachO.
-		p_f->seek(offsets[i]);
-		magic = p_f->get_32();
-		if (magic != 0xcefaedfe && magic != 0xfeedface && magic != 0xcffaedfe && magic != 0xfeedfacf) {
-			continue;
-		}
-
-		// Read MachO header.
-		bool swap = (magic == 0xcffaedfe || magic == 0xcefaedfe);
-		bool is64 = (magic == 0xcffaedfe || magic == 0xfeedfacf);
-		p_f->seek(offsets[i] + 4 * 4);
-		uint32_t num_cmd = p_f->get_32();
-		if (swap) {
-			num_cmd = BSWAP32(num_cmd);
-		}
-		if (is64) { // Skip rest of header.
-			p_f->seek(offsets[i] + 8 * 4);
-		} else {
-			p_f->seek(offsets[i] + 7 * 4);
-		}
-
-		// Read load commands.
-		for (uint32_t j = 0; j < num_cmd; j++) {
-			uint64_t ps = p_f->get_position();
-			uint32_t cmd = p_f->get_32();
-			uint32_t cmdsize = p_f->get_32();
-			if (swap) {
-				cmd = BSWAP32(cmd);
-				cmdsize = BSWAP32(cmdsize);
-			}
-			if (cmd == 0x0000001b) {
-				// LC_UUID.
-				if (cmdsize == 24) {
-					// UUID.
-					uint32_t uuid_1 = BSWAP32(p_f->get_32());
-					uint16_t uuid_2 = BSWAP16(p_f->get_16());
-					uint16_t uuid_3 = BSWAP16(p_f->get_16());
-					uint16_t uuid_4 = BSWAP16(p_f->get_16());
-					PackedByteArray uuid_5 = p_f->get_buffer(6);
-					ids.push_back(vformat("%08x-%04x-%04x-%04x-%s", uuid_1, uuid_2, uuid_3, uuid_4, String::hex_encode_buffer(uuid_5.ptr(), uuid_5.size())));
-				} else {
-					// Unknown ID type, read as is.
-					PackedByteArray id = p_f->get_buffer(cmdsize - 8);
-					ids.push_back(String::hex_encode_buffer(id.ptr(), id.size()));
-				}
-				break;
-			}
-			p_f->seek(ps + cmdsize);
-		}
-	}
-
-	return ids;
-}
-
 Vector<String> OS::get_debug_build_id(const String &p_path) const {
-	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
-	ERR_FAIL_COND_V(f.is_null(), Vector<String>());
+	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V(file.is_null(), Vector<String>());
 
-	uint32_t magic = f->get_32();
-	if (magic == 0x464c457f) {
-		return _read_elf_debug_id(f);
-	} else if ((magic & 0xffff) == 0x5a4d) {
-		return _read_pe_debug_id(f);
-	} else if (magic == 0xcefaedfe || magic == 0xfeedface || magic == 0xcffaedfe || magic == 0xfeedfacf || magic == 0xbebafeca || magic == 0xcafebabe || magic == 0xbfbafeca || magic == 0xcafebabf) {
-		return _read_macho_debug_id(f);
-	} else {
-		ERR_FAIL_V_MSG(Vector<String>(), "Unsupported executable format.");
-	}
+	struct Context {
+		FileAccess *file;
+		Vector<String> ids;
+	} context{ file.ptr(), {} };
+
+	auto read = [](void *p_ctx, uint64_t p_pos, uint8_t *r_dst, size_t p_len) -> bool {
+		FileAccess *f = static_cast<Context *>(p_ctx)->file;
+		f->seek(p_pos);
+		return f->get_buffer(r_dst, p_len) == p_len;
+	};
+	auto emit = [](void *p_ctx, uint64_t p_pos, uint32_t p_size, RustOsIdFormat p_format) {
+		Context *ctx = static_cast<Context *>(p_ctx);
+		ERR_FAIL_COND(p_size > (INT32_MAX - 1) / 2); // String stores two hex digits per byte.
+		ctx->file->seek(p_pos);
+		const PackedByteArray id = ctx->file->get_buffer(p_size);
+		ERR_FAIL_COND(id.size() != p_size);
+		const uint8_t *data = id.ptr();
+		if (p_format == RustOsIdFormat::CODE_VIEW) {
+			ctx->ids.push_back(vformat("%08x-%04x-%04x-%04x-%s-%x", decode_uint32(data), decode_uint16(data + 4), decode_uint16(data + 6), decode_uint16(data + 8), String::hex_encode_buffer(data + 10, 6), decode_uint32(data + 16)));
+		} else if (p_format == RustOsIdFormat::MACH_UUID) {
+			ctx->ids.push_back(vformat("%s-%s-%s-%s-%s", String::hex_encode_buffer(data, 4), String::hex_encode_buffer(data + 4, 2), String::hex_encode_buffer(data + 6, 2), String::hex_encode_buffer(data + 8, 2), String::hex_encode_buffer(data + 10, 6)));
+		} else {
+			ctx->ids.push_back(String::hex_encode_buffer(data, p_size));
+		}
+	};
+	ERR_FAIL_COND_V_MSG(!godot_os_debug_ids(&context, file->get_length(), read, emit), Vector<String>(), "Unsupported executable format.");
+	return context.ids;
 }
 
 OS::OS() {
+#ifdef TOOLS_ENABLED
+	benchmark_marks = godot_os_benchmarks_new();
+#endif
 	singleton = this;
 
 	Vector<Logger *> loggers;
@@ -1113,6 +698,9 @@ OS::OS() {
 }
 
 OS::~OS() {
+#ifdef TOOLS_ENABLED
+	godot_os_benchmarks_free(benchmark_marks);
+#endif
 	memdelete(_logger);
 	_logger = nullptr;
 	OS::target_ticks = 0;

@@ -44,6 +44,7 @@
 #include <cstdlib>
 
 class MainLoop;
+struct RustOsBenchmarks;
 
 class OS {
 public:
@@ -115,12 +116,9 @@ private:
 	// For tracking benchmark data
 	bool use_benchmark = false;
 	String benchmark_file;
-	HashMap<Pair<String, String>, uint64_t> benchmark_marks_from;
-	HashMap<Pair<String, String>, double> benchmark_marks_final;
-
-	Vector<String> _read_elf_debug_id(const Ref<FileAccess> &p_f) const;
-	Vector<String> _read_pe_debug_id(const Ref<FileAccess> &p_f) const;
-	Vector<String> _read_macho_debug_id(const Ref<FileAccess> &p_f) const;
+#ifdef TOOLS_ENABLED
+	RustOsBenchmarks *benchmark_marks = nullptr;
+#endif
 
 protected:
 	void _set_logger(CompositeLogger *p_logger);

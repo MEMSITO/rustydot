@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'core/math/**'
+      - 'core/os/**'
       - 'tests/core/**'
       - 'misc/scripts/install_accesskit.py'
       - 'platform_methods.py'
@@ -10,7 +11,7 @@ on:
       - '.github/workflows/rustydot-math-ci.yml'
       - '.github/actions/rustydot-deps/**'
   pull_request:
-    paths: ['core/math/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
+    paths: ['core/math/**', 'core/os/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
-      - name: Test and build Rust math
+      - name: Test and build Rust math and OS
         run: |
           args=()
           if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi
@@ -166,7 +167,7 @@ jobs:
           fi
           "${binaries[0]}" --headless --test --force-colors
   accesskit-link:
-    # One executable must call both Rust subsystems without duplicate runtimes.
+    # One executable must call math, OS and AccessKit without duplicate Rust runtimes.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

@@ -33,6 +33,7 @@
 #pragma once
 
 #include "core/input/input_enums.h"
+#include "core/os/midi_rust.h"
 #include "core/typedefs.h"
 #include "core/variant/variant.h"
 
@@ -91,12 +92,7 @@ protected:
 	private:
 		int device_index = 0;
 
-		static constexpr size_t DATA_BUFFER_SIZE = 2;
-
-		uint8_t status_byte = 0;
-		uint8_t data_buffer[DATA_BUFFER_SIZE] = { 0 };
-		size_t received_data_len = 0;
-		bool skipping_sys_ex = false;
+		RustMidiParser state;
 	};
 
 	PackedStringArray connected_input_names;
