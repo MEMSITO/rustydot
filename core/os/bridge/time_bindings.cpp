@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "time.h" // NOLINT(modernize-deprecated-headers) False positive with C-Header of the same name.
+#include "core/os/time.h" // NOLINT(modernize-deprecated-headers) False positive with C-Header of the same name.
 
 #include "core/object/class_db.h"
 #include "core/os/os.h"

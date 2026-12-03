@@ -37,6 +37,7 @@ mod features;
 mod keyboard;
 mod memory;
 mod midi;
+mod mutex;
 mod thread;
 
 use crate::{rect2::Rect2, vector2::Vector2, Real};

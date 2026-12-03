@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "keyboard.h"
+#include "core/os/keyboard.h"
 
 #include "core/os/os.h"
 #include "core/string/ustring.h"

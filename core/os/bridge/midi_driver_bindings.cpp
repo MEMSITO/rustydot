@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "midi_driver.h"
+#include "core/os/midi_driver.h"
 
 #include "core/input/input.h"
 

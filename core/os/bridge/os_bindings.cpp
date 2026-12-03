@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "os.h"
+#include "core/os/os.h"
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"

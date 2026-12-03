@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "main_loop.h"
+#include "core/os/main_loop.h"
 
 #include "core/object/class_db.h"
 

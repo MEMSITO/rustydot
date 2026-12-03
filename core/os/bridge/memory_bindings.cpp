@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "memory.h"
+#include "core/os/memory.h"
 
 #include "core/profiling/profiling.h"
 
