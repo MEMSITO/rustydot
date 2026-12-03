@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  input_event.cpp                                                       */
+/*  input_event_bindings.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,10 +30,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "input_event.h"
-
 #include "core/input/input.h"
+#include "core/input/input_event.h"
 #include "core/input/input_map.h"
+#include "core/input/input_rust.h"
 #include "core/input/shortcut.h"
 #include "core/math/transform_2d.h"
 #include "core/object/class_db.h"
@@ -568,71 +568,28 @@ Ref<InputEventKey> InputEventKey::create_reference(Key p_keycode, bool p_physica
 	return ie;
 }
 
+static InputKeyIdentity key_identity(const InputEventKey &p_event) {
+	return { p_event.get_keycode(), p_event.get_physical_keycode(), p_event.get_key_label(), p_event.get_location() };
+}
+
+static bool key_matches(const InputEventKey &p_binding, const InputEventKey &p_event, bool p_pressed, bool p_exact) {
+	const InputKeyIdentity binding = key_identity(p_binding);
+	const InputKeyIdentity event = key_identity(p_event);
+	return godot_input_key_match(&binding, &event) && godot_input_modifiers_match(uint32_t(p_binding.get_modifiers_mask()), uint32_t(p_event.get_modifiers_mask()), p_pressed, p_exact);
+}
+
 bool InputEventKey::action_match(const Ref<InputEvent> &p_event, bool p_exact_match, float p_deadzone, bool *r_pressed, float *r_strength, float *r_raw_strength) const {
 	Ref<InputEventKey> key = p_event;
-	if (key.is_null()) {
-		return false;
+	if (key.is_valid() && key_matches(*this, *key.ptr(), key->is_pressed(), p_exact_match)) {
+		godot_input_action_status(key->is_pressed(), 1.0f, r_pressed, r_strength, r_raw_strength);
+		return true;
 	}
-
-	bool match;
-	if (keycode == Key::NONE && physical_keycode == Key::NONE && key_label != Key::NONE) {
-		match = key_label == key->key_label;
-	} else if (keycode != Key::NONE) {
-		match = keycode == key->keycode;
-	} else if (physical_keycode != Key::NONE) {
-		match = physical_keycode == key->physical_keycode;
-		if (location != KeyLocation::UNSPECIFIED) {
-			match &= location == key->location;
-		}
-	} else {
-		match = false;
-	}
-
-	Key action_mask = (Key)(int64_t)get_modifiers_mask();
-	Key key_mask = (Key)(int64_t)key->get_modifiers_mask();
-	if (key->is_pressed()) {
-		match &= (action_mask & key_mask) == action_mask;
-	}
-	if (p_exact_match) {
-		match &= action_mask == key_mask;
-	}
-	if (match) {
-		bool key_pressed = key->is_pressed();
-		if (r_pressed != nullptr) {
-			*r_pressed = key_pressed;
-		}
-		float strength = key_pressed ? 1.0f : 0.0f;
-		if (r_strength != nullptr) {
-			*r_strength = strength;
-		}
-		if (r_raw_strength != nullptr) {
-			*r_raw_strength = strength;
-		}
-	}
-	return match;
+	return false;
 }
 
 bool InputEventKey::is_match(const Ref<InputEvent> &p_event, bool p_exact_match) const {
 	Ref<InputEventKey> key = p_event;
-	if (key.is_null()) {
-		return false;
-	}
-
-	if (keycode == Key::NONE && physical_keycode == Key::NONE && key_label != Key::NONE) {
-		return (key_label == key->key_label) &&
-				(!p_exact_match || get_modifiers_mask() == key->get_modifiers_mask());
-	} else if (keycode != Key::NONE) {
-		return (keycode == key->keycode) &&
-				(!p_exact_match || get_modifiers_mask() == key->get_modifiers_mask());
-	} else if (physical_keycode != Key::NONE) {
-		if (location != KeyLocation::UNSPECIFIED && location != key->location) {
-			return false;
-		}
-		return (physical_keycode == key->physical_keycode) &&
-				(!p_exact_match || get_modifiers_mask() == key->get_modifiers_mask());
-	} else {
-		return false;
-	}
+	return key.is_valid() && key_matches(*this, *key.ptr(), false, p_exact_match);
 }
 
 void InputEventKey::_bind_methods() {
@@ -786,44 +743,16 @@ RequiredResult<InputEvent> InputEventMouseButton::xformed_by(const Transform2D &
 
 bool InputEventMouseButton::action_match(const Ref<InputEvent> &p_event, bool p_exact_match, float p_deadzone, bool *r_pressed, float *r_strength, float *r_raw_strength) const {
 	Ref<InputEventMouseButton> mb = p_event;
-	if (mb.is_null()) {
-		return false;
+	if (mb.is_valid() && button_index == mb->button_index && godot_input_modifiers_match(uint32_t(get_modifiers_mask()), uint32_t(mb->get_modifiers_mask()), mb->is_pressed(), p_exact_match)) {
+		godot_input_action_status(mb->is_pressed(), 1.0f, r_pressed, r_strength, r_raw_strength);
+		return true;
 	}
-
-	bool match = button_index == mb->button_index;
-	Key action_modifiers_mask = (Key)(int64_t)get_modifiers_mask();
-	Key button_modifiers_mask = (Key)(int64_t)mb->get_modifiers_mask();
-	if (mb->is_pressed()) {
-		match &= (action_modifiers_mask & button_modifiers_mask) == action_modifiers_mask;
-	}
-	if (p_exact_match) {
-		match &= action_modifiers_mask == button_modifiers_mask;
-	}
-	if (match) {
-		bool mb_pressed = mb->is_pressed();
-		if (r_pressed != nullptr) {
-			*r_pressed = mb_pressed;
-		}
-		float strength = mb_pressed ? 1.0f : 0.0f;
-		if (r_strength != nullptr) {
-			*r_strength = strength;
-		}
-		if (r_raw_strength != nullptr) {
-			*r_raw_strength = strength;
-		}
-	}
-
-	return match;
+	return false;
 }
 
 bool InputEventMouseButton::is_match(const Ref<InputEvent> &p_event, bool p_exact_match) const {
 	Ref<InputEventMouseButton> mb = p_event;
-	if (mb.is_null()) {
-		return false;
-	}
-
-	return button_index == mb->button_index &&
-			(!p_exact_match || get_modifiers_mask() == mb->get_modifiers_mask());
+	return mb.is_valid() && button_index == mb->button_index && godot_input_modifiers_match(uint32_t(get_modifiers_mask()), uint32_t(mb->get_modifiers_mask()), false, p_exact_match);
 }
 
 static const char *_mouse_button_descriptions[9] = {
@@ -1138,53 +1067,17 @@ float InputEventJoypadMotion::get_axis_value() const {
 }
 
 bool InputEventJoypadMotion::action_match(const Ref<InputEvent> &p_event, bool p_exact_match, float p_deadzone, bool *r_pressed, float *r_strength, float *r_raw_strength) const {
-	Ref<InputEventJoypadMotion> jm = p_event;
-	if (jm.is_null()) {
-		return false;
+	Ref<InputEventJoypadMotion> motion = p_event;
+	if (motion.is_valid() && axis == motion->axis && godot_input_axis_match(axis_value, motion->axis_value, p_exact_match)) {
+		godot_input_axis_strength(axis_value, motion->axis_value, p_deadzone, r_pressed, r_strength, r_raw_strength);
+		return true;
 	}
-
-	// Matches even if not in the same direction, but returns a "not pressed" event.
-	bool match = axis == jm->axis;
-	if (p_exact_match) {
-		match &= (axis_value < 0) == (jm->axis_value < 0);
-	}
-	if (match) {
-		float jm_abs_axis_value = Math::abs(jm->get_axis_value());
-		bool same_direction = (((axis_value < 0) == (jm->axis_value < 0)) || jm->axis_value == 0);
-		bool pressed_state = same_direction && jm_abs_axis_value >= p_deadzone;
-		if (r_pressed != nullptr) {
-			*r_pressed = pressed_state;
-		}
-		if (r_strength != nullptr) {
-			if (pressed_state) {
-				if (p_deadzone == 1.0f) {
-					*r_strength = 1.0f;
-				} else {
-					*r_strength = CLAMP(Math::inverse_lerp(p_deadzone, 1.0f, jm_abs_axis_value), 0.0f, 1.0f);
-				}
-			} else {
-				*r_strength = 0.0f;
-			}
-		}
-		if (r_raw_strength != nullptr) {
-			if (same_direction) { // NOT pressed, because we want to ignore the deadzone.
-				*r_raw_strength = jm_abs_axis_value;
-			} else {
-				*r_raw_strength = 0.0f;
-			}
-		}
-	}
-	return match;
+	return false;
 }
 
 bool InputEventJoypadMotion::is_match(const Ref<InputEvent> &p_event, bool p_exact_match) const {
-	Ref<InputEventJoypadMotion> jm = p_event;
-	if (jm.is_null()) {
-		return false;
-	}
-
-	return axis == jm->axis &&
-			(!p_exact_match || ((axis_value < 0) == (jm->axis_value < 0)));
+	Ref<InputEventJoypadMotion> motion = p_event;
+	return motion.is_valid() && axis == motion->axis && godot_input_axis_match(axis_value, motion->axis_value, p_exact_match);
 }
 
 static const char *_joy_axis_descriptions[(size_t)JoyAxis::MAX] = {
@@ -1255,27 +1148,12 @@ float InputEventJoypadButton::get_pressure() const {
 }
 
 bool InputEventJoypadButton::action_match(const Ref<InputEvent> &p_event, bool p_exact_match, float p_deadzone, bool *r_pressed, float *r_strength, float *r_raw_strength) const {
-	Ref<InputEventJoypadButton> jb = p_event;
-	if (jb.is_null()) {
-		return false;
+	Ref<InputEventJoypadButton> button = p_event;
+	if (button.is_valid() && button_index == button->button_index) {
+		godot_input_action_status(button->is_pressed(), 1.0f, r_pressed, r_strength, r_raw_strength);
+		return true;
 	}
-
-	bool match = button_index == jb->button_index;
-	if (match) {
-		bool jb_pressed = jb->is_pressed();
-		if (r_pressed != nullptr) {
-			*r_pressed = jb_pressed;
-		}
-		float strength = jb_pressed ? 1.0f : 0.0f;
-		if (r_strength != nullptr) {
-			*r_strength = strength;
-		}
-		if (r_raw_strength != nullptr) {
-			*r_raw_strength = strength;
-		}
-	}
-
-	return match;
+	return false;
 }
 
 bool InputEventJoypadButton::is_match(const Ref<InputEvent> &p_event, bool p_exact_match) const {
@@ -1656,25 +1534,11 @@ bool InputEventAction::is_action(const StringName &p_action) const {
 
 bool InputEventAction::action_match(const Ref<InputEvent> &p_event, bool p_exact_match, float p_deadzone, bool *r_pressed, float *r_strength, float *r_raw_strength) const {
 	Ref<InputEventAction> act = p_event;
-	if (act.is_null()) {
-		return false;
+	if (act.is_valid() && action == act->action) {
+		godot_input_action_status(act->is_pressed(), 1.0f, r_pressed, r_strength, r_raw_strength);
+		return true;
 	}
-
-	bool match = action == act->action;
-	if (match) {
-		bool act_pressed = act->is_pressed();
-		if (r_pressed != nullptr) {
-			*r_pressed = act_pressed;
-		}
-		float act_strength = act_pressed ? 1.0f : 0.0f;
-		if (r_strength != nullptr) {
-			*r_strength = act_strength;
-		}
-		if (r_raw_strength != nullptr) {
-			*r_raw_strength = act_strength;
-		}
-	}
-	return match;
+	return false;
 }
 
 String InputEventAction::as_text() const {
