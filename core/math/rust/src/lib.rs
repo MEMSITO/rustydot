@@ -106,3 +106,7 @@ pub mod delaunay_3d;
 
 #[path = "spatial/bvh.rs"]
 pub mod bvh;
+
+// All engine Rust code shares one staticlib (and one Rust runtime).
+#[path = "../../../os/rust/mod.rs"]
+mod os;

@@ -34,13 +34,44 @@
 
 #ifndef PLATFORM_THREAD_OVERRIDE // See details in thread.h.
 
-#include "thread.h"
+#include "core/os/thread.h"
 
 #ifdef THREADS_ENABLED
 #include "core/object/script_language.h"
 
-SafeNumeric<uint64_t> Thread::id_counter(1); // The first value after .increment() is 2, hence by default the main thread ID should be 1.
-thread_local Thread::ID Thread::caller_id = Thread::id_counter.increment();
+#ifdef UNIX_ENABLED
+#include <pthread.h>
+#endif
+
+struct RustThreadHooks {
+	void (*priority)(Thread::Priority);
+	void (*init)();
+	void (*enter)();
+	void (*wrapper)(Thread::Callback, void *);
+	void (*exit)();
+	void (*term)();
+};
+
+extern "C" {
+uint64_t godot_thread_next_id();
+bool godot_thread_make_main();
+bool godot_thread_release_main();
+RustThreadHandle *godot_thread_start(uint64_t p_id, Thread::Priority p_priority, Thread::Callback p_callback, void *p_data, const RustThreadHooks *p_hooks, size_t p_stack_size);
+void godot_thread_finish(RustThreadHandle *p_thread, bool p_join);
+}
+
+// Match the stack reservation used by the platform's default native threads.
+static size_t native_stack_size() {
+	size_t size = 0;
+#ifdef UNIX_ENABLED
+	pthread_attr_t attr;
+	if (pthread_attr_init(&attr) == 0) {
+		pthread_attr_getstacksize(&attr, &size);
+		pthread_attr_destroy(&attr);
+	}
+#endif
+	return size;
+}
 
 #endif
 
@@ -51,30 +82,15 @@ void Thread::_set_platform_functions(const PlatformFunctions &p_functions) {
 }
 
 #ifdef THREADS_ENABLED
-void Thread::callback(ID p_caller_id, const Settings &p_settings, Callback p_callback, void *p_userdata) {
-	Thread::caller_id = p_caller_id;
-	if (platform_functions.set_priority) {
-		platform_functions.set_priority(p_settings.priority);
-	}
-	if (platform_functions.init) {
-		platform_functions.init();
-	}
-	ScriptServer::thread_enter(); // Scripts may need to attach a stack.
-	if (platform_functions.wrapper) {
-		platform_functions.wrapper(p_callback, p_userdata);
-	} else {
-		p_callback(p_userdata);
-	}
-	ScriptServer::thread_exit();
-	if (platform_functions.term) {
-		platform_functions.term();
-	}
-}
-
 Thread::ID Thread::start(Thread::Callback p_callback, void *p_user, const Settings &p_settings) {
 	ERR_FAIL_COND_V_MSG(id != UNASSIGNED_ID, UNASSIGNED_ID, "A Thread object has been re-started without wait_to_finish() having been called on it.");
-	id = id_counter.increment();
-	thread = THREADING_NAMESPACE::thread(&Thread::callback, id, p_settings, p_callback, p_user);
+	id = godot_thread_next_id();
+	const RustThreadHooks hooks{ platform_functions.set_priority, platform_functions.init, ScriptServer::thread_enter, platform_functions.wrapper, ScriptServer::thread_exit, platform_functions.term };
+	thread = godot_thread_start(id, p_settings.priority, p_callback, p_user, &hooks, native_stack_size());
+	if (!thread) {
+		id = UNASSIGNED_ID;
+		ERR_FAIL_V_MSG(UNASSIGNED_ID, "Could not start the worker thread.");
+	}
 	return id;
 }
 
@@ -85,23 +101,17 @@ bool Thread::is_started() const {
 void Thread::wait_to_finish() {
 	ERR_FAIL_COND_MSG(id == UNASSIGNED_ID, "Attempt of waiting to finish on a thread that was never started.");
 	ERR_FAIL_COND_MSG(id == get_caller_id(), "Threads can't wait to finish on themselves, another thread must wait.");
-	thread.join();
-	thread = THREADING_NAMESPACE::thread();
+	godot_thread_finish(thread, true);
+	thread = nullptr;
 	id = UNASSIGNED_ID;
 }
 
 void Thread::make_main_thread() {
-	if (caller_id == MAIN_ID) {
-		return; // We're already the main thread
-	}
-	CRASH_COND_MSG(!is_main_thread_assigned.set_if_clear(), "A second thread attempted to become the main thread.");
-	caller_id = MAIN_ID;
+	CRASH_COND_MSG(!godot_thread_make_main(), "A second thread attempted to become the main thread.");
 }
 
 void Thread::release_main_thread() {
-	CRASH_COND_MSG(caller_id != MAIN_ID, "Trying to release main thread from a thread that isn't main.");
-	CRASH_COND(!is_main_thread_assigned.clear_if_set());
-	caller_id = id_counter.increment();
+	CRASH_COND_MSG(!godot_thread_release_main(), "Trying to release a thread that is not the assigned main thread.");
 }
 
 Error Thread::set_name(const String &p_name) {
@@ -119,7 +129,7 @@ Thread::~Thread() {
 				"A Thread object is being destroyed without its completion having been realized.\n"
 				"Please call wait_to_finish() on it to ensure correct cleanup.");
 #endif
-		thread.detach();
+		godot_thread_finish(thread, false);
 	}
 }
 

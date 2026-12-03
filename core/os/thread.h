@@ -63,6 +63,9 @@
 
 class String;
 
+struct RustThreadHandle;
+extern "C" uint64_t godot_thread_caller_id();
+
 class Thread {
 public:
 	typedef void (*Callback)(void *p_userdata);
@@ -109,14 +112,13 @@ private:
 
 	ID id = UNASSIGNED_ID;
 
-	static inline SafeFlag is_main_thread_assigned{ false };
-	static SafeNumeric<uint64_t> id_counter;
-	static thread_local ID caller_id;
-	THREADING_NAMESPACE::thread thread;
-
-	static void callback(ID p_caller_id, const Settings &p_settings, Thread::Callback p_callback, void *p_userdata);
+	RustThreadHandle *thread = nullptr;
 
 public:
+	Thread() = default;
+	Thread(const Thread &) = delete;
+	Thread &operator=(const Thread &) = delete;
+
 	static void _set_platform_functions(const PlatformFunctions &p_functions);
 
 	_FORCE_INLINE_ static void yield() { std::this_thread::yield(); }
@@ -124,12 +126,12 @@ public:
 	_FORCE_INLINE_ ID get_id() const { return id; }
 	// get the ID of the caller thread
 	_FORCE_INLINE_ static ID get_caller_id() {
-		return caller_id;
+		return godot_thread_caller_id();
 	}
 	// get the ID of the main thread
 	_FORCE_INLINE_ static ID get_main_id() { return MAIN_ID; }
 
-	_FORCE_INLINE_ static bool is_main_thread() { return caller_id == MAIN_ID; } // Gain a tiny bit of perf here because there is no need to validate caller_id here, because only main thread will be set as 1.
+	_FORCE_INLINE_ static bool is_main_thread() { return get_caller_id() == MAIN_ID; } // Gain a tiny bit of perf here because there is no need to validate caller_id here, because only main thread will be set as 1.
 	static void make_main_thread();
 	static void release_main_thread();
 

@@ -99,11 +99,6 @@ public:
 using Mutex = MutexImpl<THREADING_NAMESPACE::recursive_mutex>; // Recursive, for general use
 using BinaryMutex = MutexImpl<THREADING_NAMESPACE::mutex>; // Non-recursive, handle with care
 
-extern template class MutexImpl<THREADING_NAMESPACE::recursive_mutex>;
-extern template class MutexImpl<THREADING_NAMESPACE::mutex>;
-extern template class MutexLock<MutexImpl<THREADING_NAMESPACE::recursive_mutex>>;
-extern template class MutexLock<MutexImpl<THREADING_NAMESPACE::mutex>>;
-
 #else // No threads.
 
 class MutexImpl {

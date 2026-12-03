@@ -46,6 +46,9 @@ using Real = float;
 struct V2 {
 	Real x, y;
 };
+struct Rect2 {
+	V2 position, size;
+};
 struct V3 {
 	Real x, y, z;
 };
@@ -67,6 +70,7 @@ struct Pcg {
 	uint64_t state, inc, seed, seq;
 };
 extern "C" {
+void godot_os_boot_rect(Real, Real, Real, Real, Rect2 *);
 void godot_vector2_slerp(const V2 *, const V2 *, Real, V2 *);
 void godot_vector3_bezier_interpolate(const V3 *, const V3 *, const V3 *, const V3 *, Real, V3 *);
 Real godot_aabb_get_volume(const Aabb *);
@@ -155,6 +159,9 @@ int main() {
 	accesskit_node_set_label(node, "Rustydot combined staticlib");
 	accesskit_node_free(node);
 #endif
+	Rect2 boot{};
+	godot_os_boot_rect(800, 600, 100, 100, &boot);
+	assert(boot.position.x == 100 && boot.position.y == 0 && boot.size.x == 600 && boot.size.y == 600);
 	test_plane_and_aabb();
 	V2 a{ 1, 0 }, b{ 0, 1 }, out{};
 	godot_vector2_slerp(&a, &b, Real(0.5), &out);

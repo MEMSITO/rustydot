@@ -216,9 +216,14 @@ struct Comparator {
 	_ALWAYS_INLINE_ bool operator()(const T &p_a, const T &p_b) const { return (p_a < p_b); }
 };
 
-// Global lock macro, relies on the static Mutex::_global_mutex.
-void _global_lock();
-void _global_unlock();
+// The global engine lock is recursive.
+#ifdef THREADS_ENABLED
+extern "C" void _global_lock();
+extern "C" void _global_unlock();
+#else
+inline void _global_lock() {}
+inline void _global_unlock() {}
+#endif
 
 struct _GlobalLock {
 	_GlobalLock() { _global_lock(); }

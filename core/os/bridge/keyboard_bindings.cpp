@@ -30,7 +30,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "keyboard.h"
+#include "core/os/keyboard.h"
 
 #include "core/os/os.h"
 #include "core/string/ustring.h"
@@ -259,194 +259,31 @@ static const _KeyCodeText _keycodes[] = {
 	/* clang-format on */
 };
 
-bool keycode_has_unicode(Key p_keycode) {
-	switch (p_keycode) {
-		case Key::ESCAPE:
-		case Key::TAB:
-		case Key::BACKTAB:
-		case Key::BACKSPACE:
-		case Key::ENTER:
-		case Key::KP_ENTER:
-		case Key::INSERT:
-		case Key::KEY_DELETE:
-		case Key::PAUSE:
-		case Key::PRINT:
-		case Key::SYSREQ:
-		case Key::CLEAR:
-		case Key::HOME:
-		case Key::END:
-		case Key::LEFT:
-		case Key::UP:
-		case Key::RIGHT:
-		case Key::DOWN:
-		case Key::PAGEUP:
-		case Key::PAGEDOWN:
-		case Key::SHIFT:
-		case Key::CTRL:
-		case Key::META:
-		case Key::ALT:
-		case Key::CAPSLOCK:
-		case Key::NUMLOCK:
-		case Key::SCROLLLOCK:
-		case Key::F1:
-		case Key::F2:
-		case Key::F3:
-		case Key::F4:
-		case Key::F5:
-		case Key::F6:
-		case Key::F7:
-		case Key::F8:
-		case Key::F9:
-		case Key::F10:
-		case Key::F11:
-		case Key::F12:
-		case Key::F13:
-		case Key::F14:
-		case Key::F15:
-		case Key::F16:
-		case Key::F17:
-		case Key::F18:
-		case Key::F19:
-		case Key::F20:
-		case Key::F21:
-		case Key::F22:
-		case Key::F23:
-		case Key::F24:
-		case Key::F25:
-		case Key::F26:
-		case Key::F27:
-		case Key::F28:
-		case Key::F29:
-		case Key::F30:
-		case Key::F31:
-		case Key::F32:
-		case Key::F33:
-		case Key::F34:
-		case Key::F35:
-		case Key::MENU:
-		case Key::HYPER:
-		case Key::HELP:
-		case Key::BACK:
-		case Key::FORWARD:
-		case Key::STOP:
-		case Key::REFRESH:
-		case Key::VOLUMEDOWN:
-		case Key::VOLUMEMUTE:
-		case Key::VOLUMEUP:
-		case Key::MEDIAPLAY:
-		case Key::MEDIASTOP:
-		case Key::MEDIAPREVIOUS:
-		case Key::MEDIANEXT:
-		case Key::MEDIARECORD:
-		case Key::HOMEPAGE:
-		case Key::FAVORITES:
-		case Key::SEARCH:
-		case Key::STANDBY:
-		case Key::OPENURL:
-		case Key::LAUNCHMAIL:
-		case Key::LAUNCHMEDIA:
-		case Key::LAUNCH0:
-		case Key::LAUNCH1:
-		case Key::LAUNCH2:
-		case Key::LAUNCH3:
-		case Key::LAUNCH4:
-		case Key::LAUNCH5:
-		case Key::LAUNCH6:
-		case Key::LAUNCH7:
-		case Key::LAUNCH8:
-		case Key::LAUNCH9:
-		case Key::LAUNCHA:
-		case Key::LAUNCHB:
-		case Key::LAUNCHC:
-		case Key::LAUNCHD:
-		case Key::LAUNCHE:
-		case Key::LAUNCHF:
-		case Key::GLOBE:
-		case Key::KEYBOARD:
-		case Key::JIS_EISU:
-		case Key::JIS_KANA:
-			return false;
-		default: {
-		}
-	}
+extern "C" {
+bool godot_key_has_unicode(int32_t p_code);
+size_t godot_key_parts(int32_t p_code, bool p_prefer_meta, int32_t *r_parts);
+int32_t godot_key_parse(const char32_t *p_upper, size_t p_len, const _KeyCodeText *p_table, size_t p_count);
+}
 
-	return true;
+bool keycode_has_unicode(Key p_keycode) {
+	return godot_key_has_unicode(int32_t(p_keycode));
 }
 
 String keycode_get_string(Key p_code) {
-	Vector<String> keycode_string;
-	if ((p_code & KeyModifierMask::CMD_OR_CTRL) != Key::NONE && !OS::prefer_meta_over_ctrl()) {
-		keycode_string.push_back(find_keycode_name(Key::CTRL));
+	int32_t parts[6] = {};
+	const bool prefer_meta = (p_code & KeyModifierMask::CMD_OR_CTRL) != Key::NONE && OS::prefer_meta_over_ctrl();
+	const size_t count = godot_key_parts(int32_t(p_code), prefer_meta, parts);
+	Vector<String> names;
+	for (size_t i = 0; i < count; i++) {
+		const char *name = find_keycode_name(Key(parts[i]));
+		names.push_back(*name ? String(name) : String::chr(char32_t(parts[i])));
 	}
-	if ((p_code & KeyModifierMask::CTRL) != Key::NONE) {
-		keycode_string.push_back(find_keycode_name(Key::CTRL));
-	}
-	if ((p_code & KeyModifierMask::ALT) != Key::NONE) {
-		keycode_string.push_back(find_keycode_name(Key::ALT));
-	}
-	if ((p_code & KeyModifierMask::SHIFT) != Key::NONE) {
-		keycode_string.push_back(find_keycode_name(Key::SHIFT));
-	}
-	if ((p_code & KeyModifierMask::CMD_OR_CTRL) != Key::NONE && OS::prefer_meta_over_ctrl()) {
-		keycode_string.push_back(find_keycode_name(Key::META));
-	}
-	if ((p_code & KeyModifierMask::META) != Key::NONE) {
-		keycode_string.push_back(find_keycode_name(Key::META));
-	}
-
-	p_code &= KeyModifierMask::CODE_MASK;
-	if ((char32_t)p_code == 0) {
-		// The key was just a modifier without any code.
-		return String("+").join(keycode_string);
-	}
-
-	// The key is a named keycode.
-	const _KeyCodeText *kct = &_keycodes[0];
-	while (kct->text) {
-		if (kct->code == p_code) {
-			keycode_string.push_back(kct->text);
-			return String("+").join(keycode_string);
-		}
-		kct++;
-	}
-
-	// The key is a single character.
-	keycode_string.push_back(String::chr((char32_t)p_code));
-	return String("+").join(keycode_string);
+	return String("+").join(names);
 }
 
 Key find_keycode(const String &p_codestr) {
-	Key keycode = Key::NONE;
-	Vector<String> code_parts = p_codestr.split("+");
-	if (code_parts.is_empty()) {
-		return keycode;
-	}
-
-	const String &last_part = code_parts[code_parts.size() - 1];
-	const _KeyCodeText *kct = &_keycodes[0];
-
-	while (kct->text) {
-		if (last_part.nocasecmp_to(kct->text) == 0) {
-			keycode = kct->code;
-			break;
-		}
-		kct++;
-	}
-
-	for (int part = 0; part < code_parts.size() - 1; part++) {
-		const String &code_part = code_parts[part];
-		if (code_part.nocasecmp_to(find_keycode_name(Key::SHIFT)) == 0) {
-			keycode |= KeyModifierMask::SHIFT;
-		} else if (code_part.nocasecmp_to(find_keycode_name(Key::CTRL)) == 0) {
-			keycode |= KeyModifierMask::CTRL;
-		} else if (code_part.nocasecmp_to(find_keycode_name(Key::META)) == 0) {
-			keycode |= KeyModifierMask::META;
-		} else if (code_part.nocasecmp_to(find_keycode_name(Key::ALT)) == 0) {
-			keycode |= KeyModifierMask::ALT;
-		}
-	}
-
-	return keycode;
+	const String upper = p_codestr.to_upper();
+	return Key(godot_key_parse(upper.get_data(), upper.length(), _keycodes, keycode_get_count()));
 }
 
 const char *find_keycode_name(Key p_keycode) {
@@ -463,14 +300,7 @@ const char *find_keycode_name(Key p_keycode) {
 }
 
 int keycode_get_count() {
-	const _KeyCodeText *kct = &_keycodes[0];
-
-	int count = 0;
-	while (kct->text) {
-		count++;
-		kct++;
-	}
-	return count;
+	return int(sizeof(_keycodes) / sizeof(_keycodes[0])) - 1;
 }
 
 int keycode_get_value_by_index(int p_index) {
