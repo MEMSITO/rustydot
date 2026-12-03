@@ -34,7 +34,9 @@
 
 TEST_FORCE_LINK(test_input_event)
 
+#include "core/input/input.h"
 #include "core/input/input_event.h"
+#include "core/input/input_event_codec.h"
 #include "core/input/input_map.h"
 #include "core/math/rect2.h"
 #include "core/variant/array.h"
@@ -97,6 +99,55 @@ TEST_CASE("[InputEvent][SceneTree] Test methods that interact with the InputMap"
 	CHECK(iejm->is_action_pressed(mock_action));
 
 	InputMap::get_singleton()->erase_action(mock_action);
+}
+
+TEST_CASE("[InputEvent] Joypad motion codec preserves the existing packet format") {
+	Ref<InputEventJoypadMotion> motion;
+	motion.instantiate();
+	motion->set_device(-1);
+	motion->set_axis(JoyAxis::RIGHT_X);
+	motion->set_axis_value(-0.75f);
+
+	const PackedByteArray expected = { 3, 255, 255, 255, 255, 255, 255, 255, 255, 2, 0, 0, 64, 191 };
+	PackedByteArray bytes;
+	REQUIRE(encode_input_event(motion, bytes));
+	CHECK(bytes == expected);
+
+	Ref<InputEvent> decoded;
+	decode_input_event(expected, decoded);
+	Ref<InputEventJoypadMotion> result = decoded;
+	REQUIRE(result.is_valid());
+	CHECK(result->get_device() == -1);
+	CHECK(result->get_axis() == JoyAxis::RIGHT_X);
+	CHECK(result->get_axis_value() == -0.75f);
+}
+
+TEST_CASE("[InputEvent][SceneTree] Key transitions reach the pressed state and action queries") {
+	Input *input = Input::get_singleton();
+	InputMap *map = InputMap::get_singleton();
+	const StringName action = "test_input_transition";
+	map->add_action(action);
+	map->action_add_event(action, InputEventKey::create_reference(Key::F8));
+	for (bool pressed : { true, false }) {
+		Ref<InputEventKey> event;
+		event.instantiate();
+		event->set_keycode(Key::F8);
+		event->set_physical_keycode(Key::F9);
+		event->set_key_label(Key::F10);
+		event->set_pressed(pressed);
+		input->parse_input_event(event);
+		input->flush_buffered_events();
+		CHECK(input->is_key_pressed(Key::F8) == pressed);
+		CHECK(input->is_physical_key_pressed(Key::F9) == pressed);
+		CHECK(input->is_key_label_pressed(Key::F10) == pressed);
+		CHECK(input->is_action_pressed(action, true) == pressed);
+		if (pressed) {
+			CHECK(input->is_action_just_pressed_by_event(action, event, true));
+		} else {
+			CHECK(input->is_action_just_released_by_event(action, event, true));
+		}
+	}
+	map->erase_action(action);
 }
 
 TEST_CASE("[InputEvent] Test xformed_by") {

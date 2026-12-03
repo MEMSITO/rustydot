@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  input.cpp                                                             */
+/*  input_bindings.cpp                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,13 +30,13 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "input.h"
-#include "input.compat.inc"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/default_controller_mappings.h"
+#include "core/input/input.compat.inc"
+#include "core/input/input.h"
 #include "core/input/input_map.h"
+#include "core/input/input_rust.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
 
@@ -50,44 +50,6 @@
 
 static const GamepadMotionHelpers::CalibrationMode CALIBRATION_MODE_AUTO = GamepadMotionHelpers::CalibrationMode::Stillness | GamepadMotionHelpers::CalibrationMode::SensorFusion;
 static const GamepadMotionHelpers::CalibrationMode CALIBRATION_MODE_MANUAL = GamepadMotionHelpers::CalibrationMode::Manual;
-
-static const char *_joy_buttons[(size_t)JoyButton::SDL_MAX] = {
-	"a",
-	"b",
-	"x",
-	"y",
-	"back",
-	"guide",
-	"start",
-	"leftstick",
-	"rightstick",
-	"leftshoulder",
-	"rightshoulder",
-	"dpup",
-	"dpdown",
-	"dpleft",
-	"dpright",
-	"misc1",
-	"paddle1",
-	"paddle2",
-	"paddle3",
-	"paddle4",
-	"touchpad",
-	"misc2",
-	"misc3",
-	"misc4",
-	"misc5",
-	"misc6",
-};
-
-static const char *_joy_axes[(size_t)JoyAxis::SDL_MAX] = {
-	"leftx",
-	"lefty",
-	"rightx",
-	"righty",
-	"lefttrigger",
-	"righttrigger",
-};
 
 void (*Input::set_mouse_mode_func)(Input::MouseMode) = nullptr;
 Input::MouseMode (*Input::get_mouse_mode_func)() = nullptr;
@@ -276,49 +238,14 @@ void Input::get_argument_options(const StringName &p_function, int p_idx, List<S
 #endif
 
 void Input::VelocityTrack::update(const Vector2 &p_delta_p, const Vector2 &p_screen_delta_p) {
-	uint64_t tick = OS::get_singleton()->get_ticks_usec();
-	uint32_t tdiff = tick - last_tick;
-	float delta_t = tdiff / 1000000.0;
-	last_tick = tick;
-
-	if (delta_t > max_ref_frame) {
-		// First movement in a long time, reset and start again.
-		velocity = Vector2();
-		screen_velocity = Vector2();
-		accum = p_delta_p;
-		screen_accum = p_screen_delta_p;
-		accum_t = 0;
-		return;
-	}
-
-	accum += p_delta_p;
-	screen_accum += p_screen_delta_p;
-	accum_t += delta_t;
-
-	if (accum_t < min_ref_frame) {
-		// Not enough time has passed to calculate speed precisely.
-		return;
-	}
-
-	velocity = accum / accum_t;
-	screen_velocity = screen_accum / accum_t;
-	accum = Vector2();
-	screen_accum = Vector2();
-	accum_t = 0;
+	godot_input_velocity_update(this, OS::get_singleton()->get_ticks_usec(), &p_delta_p, &p_screen_delta_p);
 }
 
 void Input::VelocityTrack::reset() {
-	last_tick = OS::get_singleton()->get_ticks_usec();
-	velocity = Vector2();
-	screen_velocity = Vector2();
-	accum = Vector2();
-	screen_accum = Vector2();
-	accum_t = 0;
+	godot_input_velocity_reset(this, OS::get_singleton()->get_ticks_usec());
 }
 
 Input::VelocityTrack::VelocityTrack() {
-	min_ref_frame = 0.1;
-	max_ref_frame = 3.0;
 	reset();
 }
 
@@ -329,12 +256,12 @@ bool Input::is_anything_pressed() const {
 		return false;
 	}
 
-	if (!keys_pressed.is_empty() || !joy_buttons_pressed.is_empty() || !mouse_button_mask.is_empty()) {
+	if (godot_input_any_key(pressed_state) || godot_input_any_joy_button(pressed_state) || !mouse_button_mask.is_empty()) {
 		return true;
 	}
 
-	for (const KeyValue<StringName, Input::ActionState> &E : action_states) {
-		if (E.value.cache.pressed) {
+	for (const KeyValue<StringName, RustInputAction *> &E : action_states) {
+		if (godot_input_action_pressed(E.value, false)) {
 			return true;
 		}
 	}
@@ -349,7 +276,7 @@ bool Input::is_any_key_pressed() const {
 		return false;
 	}
 
-	return !keys_pressed.is_empty();
+	return godot_input_any_key(pressed_state);
 }
 
 bool Input::is_key_pressed(Key p_keycode) const {
@@ -359,7 +286,7 @@ bool Input::is_key_pressed(Key p_keycode) const {
 		return false;
 	}
 
-	return keys_pressed.has(p_keycode);
+	return godot_input_key_pressed(pressed_state, InputKeyField::LOGICAL, p_keycode);
 }
 
 bool Input::is_physical_key_pressed(Key p_keycode) const {
@@ -369,7 +296,7 @@ bool Input::is_physical_key_pressed(Key p_keycode) const {
 		return false;
 	}
 
-	return physical_keys_pressed.has(p_keycode);
+	return godot_input_key_pressed(pressed_state, InputKeyField::PHYSICAL, p_keycode);
 }
 
 bool Input::is_key_label_pressed(Key p_keycode) const {
@@ -379,7 +306,7 @@ bool Input::is_key_label_pressed(Key p_keycode) const {
 		return false;
 	}
 
-	return key_label_pressed.has(p_keycode);
+	return godot_input_key_pressed(pressed_state, InputKeyField::LABEL, p_keycode);
 }
 
 bool Input::is_mouse_button_pressed(MouseButton p_button) const {
@@ -396,14 +323,6 @@ bool Input::_should_ignore_joypad_events() const {
 	return ignore_joypad_on_unfocused_application && !application_focused && !embedder_focused;
 }
 
-static JoyAxis _combine_device(JoyAxis p_value, int p_device) {
-	return JoyAxis((int)p_value | (p_device << 20));
-}
-
-static JoyButton _combine_device(JoyButton p_value, int p_device) {
-	return JoyButton((int)p_value | (p_device << 20));
-}
-
 bool Input::is_joy_button_pressed(int p_device, JoyButton p_button) const {
 	_THREAD_SAFE_METHOD_
 
@@ -411,174 +330,110 @@ bool Input::is_joy_button_pressed(int p_device, JoyButton p_button) const {
 		return false;
 	}
 
-	return joy_buttons_pressed.has(_combine_device(p_button, p_device));
+	return godot_input_joy_button_pressed(pressed_state, p_device, p_button);
+}
+
+static InputFrame input_frame() {
+	Engine *engine = Engine::get_singleton();
+	return { engine->get_physics_frames(), engine->get_process_frames() };
+}
+
+static size_t action_event_count(const StringName &p_action) {
+	const List<Ref<InputEvent>> *events = InputMap::get_singleton()->action_get_events(p_action);
+	return events ? events->size() + 1 : 0; // Include the InputEventAction slot.
+}
+
+RustInputAction *Input::_ensure_action_state(const StringName &p_action) {
+	RustInputAction *&state = action_states[p_action];
+	if (!state) {
+		state = godot_input_action_new();
+	}
+	return state;
+}
+
+static bool action_just_changed(const RustInputAction *p_state, bool p_pressed, bool p_exact, bool p_legacy, uint64_t p_event_id) {
+	Engine *engine = Engine::get_singleton();
+	const bool physics = engine->is_in_physics_frame();
+	return godot_input_action_just_changed(p_state, p_pressed, p_exact, p_legacy, p_event_id, physics, physics ? engine->get_physics_frames() : engine->get_process_frames());
 }
 
 bool Input::is_action_pressed(const StringName &p_action, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return false;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return false;
-	}
-
-	return E->value.cache.pressed && (p_exact ? E->value.exact : true);
+	const auto E = action_states.find(p_action);
+	return E && godot_input_action_pressed(E->value, p_exact);
 }
 
 bool Input::is_action_just_pressed(const StringName &p_action, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return false;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return false;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return false;
-	}
-
-	// Backward compatibility for legacy behavior, only return true if currently pressed.
-	bool pressed_requirement = legacy_just_pressed_behavior ? E->value.cache.pressed : true;
-
-	if (Engine::get_singleton()->is_in_physics_frame()) {
-		return pressed_requirement && E->value.pressed_physics_frame == Engine::get_singleton()->get_physics_frames();
-	} else {
-		return pressed_requirement && E->value.pressed_process_frame == Engine::get_singleton()->get_process_frames();
-	}
+	const auto E = action_states.find(p_action);
+	return E && action_just_changed(E->value, true, p_exact, legacy_just_pressed_behavior, 0);
 }
 
 bool Input::is_action_just_pressed_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 	EXTRACT_PARAM_OR_FAIL_V(event, p_event, false);
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return false;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return false;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return false;
-	}
-
-	if (E->value.pressed_event_id != event->get_instance_id()) {
-		return false;
-	}
-
-	// Backward compatibility for legacy behavior, only return true if currently pressed.
-	bool pressed_requirement = legacy_just_pressed_behavior ? E->value.cache.pressed : true;
-
-	if (Engine::get_singleton()->is_in_physics_frame()) {
-		return pressed_requirement && E->value.pressed_physics_frame == Engine::get_singleton()->get_physics_frames();
-	} else {
-		return pressed_requirement && E->value.pressed_process_frame == Engine::get_singleton()->get_process_frames();
-	}
+	const auto E = action_states.find(p_action);
+	return E && action_just_changed(E->value, true, p_exact, legacy_just_pressed_behavior, event->get_instance_id());
 }
 
 bool Input::is_action_just_released(const StringName &p_action, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return false;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return false;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return false;
-	}
-
-	// Backward compatibility for legacy behavior, only return true if currently released.
-	bool released_requirement = legacy_just_pressed_behavior ? !E->value.cache.pressed : true;
-
-	if (Engine::get_singleton()->is_in_physics_frame()) {
-		return released_requirement && E->value.released_physics_frame == Engine::get_singleton()->get_physics_frames();
-	} else {
-		return released_requirement && E->value.released_process_frame == Engine::get_singleton()->get_process_frames();
-	}
+	const auto E = action_states.find(p_action);
+	return E && action_just_changed(E->value, false, p_exact, legacy_just_pressed_behavior, 0);
 }
 
 bool Input::is_action_just_released_by_event(const StringName &p_action, RequiredParam<InputEvent> p_event, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), false, InputMap::get_singleton()->suggest_actions(p_action));
 	EXTRACT_PARAM_OR_FAIL_V(event, p_event, false);
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return false;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return false;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return false;
-	}
-
-	if (E->value.released_event_id != event->get_instance_id()) {
-		return false;
-	}
-
-	// Backward compatibility for legacy behavior, only return true if currently released.
-	bool released_requirement = legacy_just_pressed_behavior ? !E->value.cache.pressed : true;
-
-	if (Engine::get_singleton()->is_in_physics_frame()) {
-		return released_requirement && E->value.released_physics_frame == Engine::get_singleton()->get_physics_frames();
-	} else {
-		return released_requirement && E->value.released_process_frame == Engine::get_singleton()->get_process_frames();
-	}
+	const auto E = action_states.find(p_action);
+	return E && action_just_changed(E->value, false, p_exact, legacy_just_pressed_behavior, event->get_instance_id());
 }
 
 float Input::get_action_strength(const StringName &p_action, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return 0.0f;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return 0.0f;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return 0.0f;
-	}
-
-	return E->value.cache.strength;
+	const auto E = action_states.find(p_action);
+	return E ? godot_input_action_strength(E->value, p_exact, false) : 0.0f;
 }
 
 float Input::get_action_raw_strength(const StringName &p_action, bool p_exact) const {
 	ERR_FAIL_COND_V_MSG(!InputMap::get_singleton()->has_action(p_action), 0.0, InputMap::get_singleton()->suggest_actions(p_action));
 
+	_THREAD_SAFE_METHOD_
 	if (disable_input) {
 		return 0.0f;
 	}
-
-	HashMap<StringName, ActionState>::ConstIterator E = action_states.find(p_action);
-	if (!E) {
-		return 0.0f;
-	}
-
-	if (p_exact && E->value.exact == false) {
-		return 0.0f;
-	}
-
-	return E->value.cache.raw_strength;
+	const auto E = action_states.find(p_action);
+	return E ? godot_input_action_strength(E->value, p_exact, true) : 0.0f;
 }
 
 float Input::get_axis(const StringName &p_negative_action, const StringName &p_positive_action) const {
@@ -599,16 +454,8 @@ Vector2 Input::get_vector(const StringName &p_negative_x, const StringName &p_po
 						InputMap::get_singleton()->action_get_deadzone(p_negative_y));
 	}
 
-	// Circular length limiting and deadzone.
-	float length = vector.length();
-	if (length <= p_deadzone) {
-		return Vector2();
-	} else if (length > 1.0f) {
-		return vector / length;
-	} else {
-		// Inverse lerp length to map (p_deadzone, 1) to (0, 1).
-		return vector * (Math::inverse_lerp(p_deadzone, 1.0f, length) / length);
-	}
+	godot_input_vector(&vector, p_deadzone);
+	return vector;
 }
 
 float Input::get_joy_axis(int p_device, JoyAxis p_axis) const {
@@ -618,12 +465,7 @@ float Input::get_joy_axis(int p_device, JoyAxis p_axis) const {
 		return 0;
 	}
 
-	JoyAxis c = _combine_device(p_axis, p_device);
-	if (_joy_axis.has(c)) {
-		return _joy_axis[c];
-	} else {
-		return 0;
-	}
+	return godot_input_get_joy_axis(pressed_state, p_device, p_axis);
 }
 
 String Input::get_joy_name(int p_idx) {
@@ -698,12 +540,8 @@ void Input::joy_connection_changed(int p_idx, bool p_connected, const String &p_
 
 	// Clear the pressed status if a Joypad gets disconnected.
 	if (!p_connected) {
-		for (KeyValue<StringName, ActionState> &E : action_states) {
-			HashMap<int, ActionState::DeviceState>::Iterator it = E.value.device_states.find(p_idx);
-			if (it) {
-				E.value.device_states.remove(it);
-				_update_action_cache(E.key, E.value);
-			}
+		for (const KeyValue<StringName, RustInputAction *> &E : action_states) {
+			godot_input_action_disconnect(E.value, p_idx, action_event_count(E.key));
 		}
 	}
 
@@ -744,13 +582,7 @@ void Input::joy_connection_changed(int p_idx, bool p_connected, const String &p_
 		_set_joypad_mapping(js, mapping);
 	} else {
 		js.connected = false;
-		for (int i = 0; i < (int)JoyButton::MAX; i++) {
-			JoyButton c = _combine_device((JoyButton)i, p_idx);
-			joy_buttons_pressed.erase(c);
-		}
-		for (int i = 0; i < (int)JoyAxis::MAX; i++) {
-			set_joy_axis(p_idx, (JoyAxis)i, 0.0f);
-		}
+		godot_input_disconnect(pressed_state, p_idx);
 		MotionInfo *motion = joy_motion.getptr(p_idx);
 		if (motion != nullptr && motion->gamepad_motion != nullptr) {
 			delete motion->gamepad_motion;
@@ -895,26 +727,8 @@ void Input::_parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_em
 	//   require additional handling by this class.
 
 	Ref<InputEventKey> k = p_event;
-	if (k.is_valid() && !k->is_echo() && k->get_keycode() != Key::NONE) {
-		if (k->is_pressed()) {
-			keys_pressed.insert(k->get_keycode());
-		} else {
-			keys_pressed.erase(k->get_keycode());
-		}
-	}
-	if (k.is_valid() && !k->is_echo() && k->get_physical_keycode() != Key::NONE) {
-		if (k->is_pressed()) {
-			physical_keys_pressed.insert(k->get_physical_keycode());
-		} else {
-			physical_keys_pressed.erase(k->get_physical_keycode());
-		}
-	}
-	if (k.is_valid() && !k->is_echo() && k->get_key_label() != Key::NONE) {
-		if (k->is_pressed()) {
-			key_label_pressed.insert(k->get_key_label());
-		} else {
-			key_label_pressed.erase(k->get_key_label());
-		}
+	if (k.is_valid() && !k->is_echo()) {
+		godot_input_keys_update(pressed_state, k->get_keycode(), k->get_physical_keycode(), k->get_key_label(), k->is_pressed());
 	}
 
 	Ref<InputEventMouseButton> mb = p_event;
@@ -1062,13 +876,7 @@ void Input::_parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_em
 	Ref<InputEventJoypadButton> jb = p_event;
 
 	if (jb.is_valid()) {
-		JoyButton c = _combine_device(jb->get_button_index(), jb->get_device());
-
-		if (jb->is_pressed()) {
-			joy_buttons_pressed.insert(c);
-		} else {
-			joy_buttons_pressed.erase(c);
-		}
+		godot_input_joy_button(pressed_state, jb->get_device(), jb->get_button_index(), jb->is_pressed());
 	}
 
 	Ref<InputEventJoypadMotion> jm = p_event;
@@ -1094,37 +902,10 @@ void Input::_parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_em
 		}
 		ERR_FAIL_COND_MSG(event_index >= (int)MAX_EVENT, vformat("Input singleton does not support more than %d events assigned to an action.", MAX_EVENT));
 
-		int device_id = p_event->get_device();
-		bool is_pressed = p_event->is_action_pressed(E.key, true);
-		ActionState &action_state = action_states[E.key];
-
-		// Update the action's per-device state.
-		ActionState::DeviceState &device_state = action_state.device_states[device_id];
-		device_state.pressed[event_index] = is_pressed;
-		device_state.strength[event_index] = p_event->get_action_strength(E.key);
-		device_state.raw_strength[event_index] = p_event->get_action_raw_strength(E.key);
-		device_state.event_type[event_index] = p_event->get_type();
-
-		// Update the action's global state and cache.
-		if (!is_pressed) {
-			action_state.api_pressed = false; // Always release the event from action_press() method.
-			action_state.api_strength = 0.0;
-		}
-		action_state.exact = InputMap::get_singleton()->event_is_action(p_event, E.key, true);
-
-		bool was_pressed = action_state.cache.pressed;
-		_update_action_cache(E.key, action_state);
-		// As input may come in part way through a physics tick, the earliest we can react to it is the next physics tick.
-		if (action_state.cache.pressed && !was_pressed) {
-			action_state.pressed_event_id = p_event->get_instance_id();
-			action_state.pressed_physics_frame = Engine::get_singleton()->get_physics_frames() + 1;
-			action_state.pressed_process_frame = Engine::get_singleton()->get_process_frames();
-		}
-		if (!action_state.cache.pressed && was_pressed) {
-			action_state.released_event_id = p_event->get_instance_id();
-			action_state.released_physics_frame = Engine::get_singleton()->get_physics_frames() + 1;
-			action_state.released_process_frame = Engine::get_singleton()->get_process_frames();
-		}
+		const InputEventType type = p_event->get_type();
+		const InputActionSample sample = { p_event->get_action_strength(E.key), p_event->get_action_raw_strength(E.key), p_event->is_action_pressed(E.key, true), type == InputEventType::JOY_MOTION || type == InputEventType::JOY_BUTTON };
+		const bool exact = InputMap::get_singleton()->event_is_action(p_event, E.key, true);
+		godot_input_action_event(_ensure_action_state(E.key), p_event->get_device(), event_index, E.value.inputs.size() + 1, &sample, exact, p_event->get_instance_id(), input_frame());
 	}
 
 	if (event_dispatch_function) {
@@ -1136,8 +917,7 @@ void Input::_parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_em
 
 void Input::set_joy_axis(int p_device, JoyAxis p_axis, float p_value) {
 	_THREAD_SAFE_METHOD_
-	JoyAxis c = _combine_device(p_axis, p_device);
-	_joy_axis[c] = p_value;
+	godot_input_joy_axis(pressed_state, p_device, p_axis, p_value);
 }
 
 void Input::set_joy_features(int p_device, JoypadFeatures *p_features) {
@@ -1473,11 +1253,13 @@ Point2 Input::get_mouse_position() const {
 }
 
 Point2 Input::get_last_mouse_velocity() {
+	_THREAD_SAFE_METHOD_
 	mouse_velocity_track.update(Vector2(), Vector2());
 	return mouse_velocity_track.velocity;
 }
 
 Point2 Input::get_last_mouse_screen_velocity() {
+	_THREAD_SAFE_METHOD_
 	mouse_velocity_track.update(Vector2(), Vector2());
 	return mouse_velocity_track.screen_velocity;
 }
@@ -1491,64 +1273,27 @@ void Input::warp_mouse(const Vector2 &p_position) {
 }
 
 Point2 Input::warp_mouse_motion(const Ref<InputEventMouseMotion> &p_motion, const Rect2 &p_rect) {
-	// The relative distance reported for the next event after a warp is in the boundaries of the
-	// size of the rect on that axis, but it may be greater, in which case there's no problem as fmod()
-	// will warp it, but if the pointer has moved in the opposite direction between the pointer relocation
-	// and the subsequent event, the reported relative distance will be less than the size of the rect
-	// and thus fmod() will be disabled for handling the situation.
-	// And due to this mouse warping mechanism being stateless, we need to apply some heuristics to
-	// detect the warp: if the relative distance is greater than the half of the size of the relevant rect
-	// (checked per each axis), it will be considered as the consequence of a former pointer warp.
-
-	const Point2 rel_sign(p_motion->get_relative().x >= 0.0f ? 1 : -1, p_motion->get_relative().y >= 0.0 ? 1 : -1);
-	const Size2 warp_margin = p_rect.size * 0.5f;
-	const Point2 rel_warped(
-			Math::fmod(p_motion->get_relative().x + rel_sign.x * warp_margin.x, p_rect.size.x) - rel_sign.x * warp_margin.x,
-			Math::fmod(p_motion->get_relative().y + rel_sign.y * warp_margin.y, p_rect.size.y) - rel_sign.y * warp_margin.y);
-
-	const Point2 pos_local = p_motion->get_global_position() - p_rect.position;
-	const Point2 pos_warped(Math::fposmod(pos_local.x, p_rect.size.x), Math::fposmod(pos_local.y, p_rect.size.y));
-	if (pos_warped != pos_local) {
-		warp_mouse(pos_warped + p_rect.position);
+	const Vector2 relative = p_motion->get_relative();
+	const Vector2 position = p_motion->get_global_position();
+	Vector2 wrapped_relative, wrapped_position;
+	if (godot_input_warp_motion(&relative, &position, &p_rect, &wrapped_relative, &wrapped_position)) {
+		warp_mouse(wrapped_position);
 	}
-
-	return rel_warped;
+	return wrapped_relative;
 }
 
 void Input::action_press(const StringName &p_action, float p_strength) {
 	ERR_FAIL_COND_MSG(!InputMap::get_singleton()->has_action(p_action), InputMap::get_singleton()->suggest_actions(p_action));
 
-	// Create or retrieve existing action.
-	ActionState &action_state = action_states[p_action];
-
-	// As input may come in part way through a physics tick, the earliest we can react to it is the next physics tick.
-	if (!action_state.cache.pressed) {
-		action_state.pressed_event_id = ObjectID();
-		action_state.pressed_physics_frame = Engine::get_singleton()->get_physics_frames() + 1;
-		action_state.pressed_process_frame = Engine::get_singleton()->get_process_frames();
-	}
-	action_state.exact = true;
-	action_state.api_pressed = true;
-	action_state.api_strength = CLAMP(p_strength, 0.0f, 1.0f);
-	_update_action_cache(p_action, action_state);
+	_THREAD_SAFE_METHOD_
+	godot_input_action_press(_ensure_action_state(p_action), p_strength, action_event_count(p_action), input_frame());
 }
 
 void Input::action_release(const StringName &p_action) {
 	ERR_FAIL_COND_MSG(!InputMap::get_singleton()->has_action(p_action), InputMap::get_singleton()->suggest_actions(p_action));
 
-	// Create or retrieve existing action.
-	ActionState &action_state = action_states[p_action];
-	action_state.cache.pressed = false;
-	action_state.cache.strength = 0.0;
-	action_state.cache.raw_strength = 0.0;
-	// As input may come in part way through a physics tick, the earliest we can react to it is the next physics tick.
-	action_state.released_event_id = ObjectID();
-	action_state.released_physics_frame = Engine::get_singleton()->get_physics_frames() + 1;
-	action_state.released_process_frame = Engine::get_singleton()->get_process_frames();
-	action_state.device_states.clear();
-	action_state.exact = true;
-	action_state.api_pressed = false;
-	action_state.api_strength = 0.0;
+	_THREAD_SAFE_METHOD_
+	godot_input_action_release(_ensure_action_state(p_action), input_frame());
 }
 
 void Input::set_emulate_touch_from_mouse(bool p_emulate) {
@@ -1713,45 +1458,17 @@ void Input::release_pressed_events() {
 
 	flush_buffered_events(); // this is needed to release actions strengths
 
-	keys_pressed.clear();
-	physical_keys_pressed.clear();
-	key_label_pressed.clear();
-	if (ignore_joypad_on_unfocused_application) {
-		joy_buttons_pressed.clear();
-		_joy_axis.clear();
-
-		for (KeyValue<StringName, Input::ActionState> &E : action_states) {
-			if (E.value.cache.pressed) {
-				action_release(E.key);
-			}
+	_THREAD_SAFE_METHOD_
+	godot_input_release(pressed_state, ignore_joypad_on_unfocused_application);
+	for (const KeyValue<StringName, RustInputAction *> &E : action_states) {
+		if (godot_input_should_release(E.value, ignore_joypad_on_unfocused_application, action_event_count(E.key))) {
+			action_release(E.key);
 		}
-
+	}
+	if (ignore_joypad_on_unfocused_application) {
 		for (int device : get_connected_joypads()) {
 			stop_joy_vibration(device);
-
-			TouchpadInfo &touch = joy_touch[device];
-			touch.finger_info.clear();
-		}
-	} else {
-		for (KeyValue<StringName, Input::ActionState> &E : action_states) {
-			if (E.value.cache.pressed) {
-				bool is_only_joypad_pressed = true;
-				int max_event = InputMap::get_singleton()->action_get_events(E.key)->size() + 1; // +1 comes from InputEventAction.
-
-				for (const KeyValue<int, ActionState::DeviceState> &kv : E.value.device_states) {
-					const ActionState::DeviceState &device_state = kv.value;
-					for (int i = 0; i < max_event; i++) {
-						if (device_state.event_type[i] != InputEventType::JOY_MOTION && device_state.event_type[i] != InputEventType::JOY_BUTTON && device_state.strength[i] > 0.0f) {
-							is_only_joypad_pressed = false;
-							action_release(E.key);
-							break;
-						}
-					}
-					if (!is_only_joypad_pressed) {
-						break;
-					}
-				}
-			}
+			joy_touch[device].finger_info.clear();
 		}
 	}
 }
@@ -1779,7 +1496,8 @@ void Input::joy_button(int p_device, JoyButton p_button, bool p_pressed) {
 		return;
 	}
 
-	JoyEvent map = _get_mapped_button_event(map_db[joy.mapping], p_button);
+	const Vector<InputJoyBinding> &bindings = map_db[joy.mapping].bindings;
+	JoyEvent map = godot_input_map_button(bindings.ptr(), bindings.size(), p_button);
 
 	if (map.type == TYPE_BUTTON) {
 		_button_event(p_device, (JoyButton)map.index, p_pressed);
@@ -1814,34 +1532,34 @@ void Input::joy_axis(int p_device, JoyAxis p_axis, float p_value) {
 		return;
 	}
 
-	JoyAxisRange range;
-	JoyEvent map = _get_mapped_axis_event(map_db[joy.mapping], p_axis, p_value, range);
+	const Vector<InputJoyBinding> &bindings = map_db[joy.mapping].bindings;
+	JoyEvent map = godot_input_map_axis(bindings.ptr(), bindings.size(), p_axis, p_value);
 
 	if (map.type == TYPE_BUTTON) {
 		bool pressed = map.value > 0.5;
-		if (pressed != joy_buttons_pressed.has(_combine_device((JoyButton)map.index, p_device))) {
+		if (pressed != godot_input_joy_button_pressed(pressed_state, p_device, (JoyButton)map.index)) {
 			_button_event(p_device, (JoyButton)map.index, pressed);
 		}
 
 		// Ensure opposite D-Pad button is also released.
 		switch ((JoyButton)map.index) {
 			case JoyButton::DPAD_UP:
-				if (joy_buttons_pressed.has(_combine_device(JoyButton::DPAD_DOWN, p_device))) {
+				if (godot_input_joy_button_pressed(pressed_state, p_device, JoyButton::DPAD_DOWN)) {
 					_button_event(p_device, JoyButton::DPAD_DOWN, false);
 				}
 				break;
 			case JoyButton::DPAD_DOWN:
-				if (joy_buttons_pressed.has(_combine_device(JoyButton::DPAD_UP, p_device))) {
+				if (godot_input_joy_button_pressed(pressed_state, p_device, JoyButton::DPAD_UP)) {
 					_button_event(p_device, JoyButton::DPAD_UP, false);
 				}
 				break;
 			case JoyButton::DPAD_LEFT:
-				if (joy_buttons_pressed.has(_combine_device(JoyButton::DPAD_RIGHT, p_device))) {
+				if (godot_input_joy_button_pressed(pressed_state, p_device, JoyButton::DPAD_RIGHT)) {
 					_button_event(p_device, JoyButton::DPAD_RIGHT, false);
 				}
 				break;
 			case JoyButton::DPAD_RIGHT:
-				if (joy_buttons_pressed.has(_combine_device(JoyButton::DPAD_LEFT, p_device))) {
+				if (godot_input_joy_button_pressed(pressed_state, p_device, JoyButton::DPAD_LEFT)) {
 					_button_event(p_device, JoyButton::DPAD_LEFT, false);
 				}
 				break;
@@ -1856,7 +1574,7 @@ void Input::joy_axis(int p_device, JoyAxis p_axis, float p_value) {
 		JoyAxis axis = JoyAxis(map.index);
 		float value = map.value;
 #ifndef ANDROID_ENABLED // Android trigger values are already between 0.0f and 1.0f.
-		if (range == FULL_AXIS && (axis == JoyAxis::TRIGGER_LEFT || axis == JoyAxis::TRIGGER_RIGHT)) {
+		if (map.range == 0 && (axis == JoyAxis::TRIGGER_LEFT || axis == JoyAxis::TRIGGER_RIGHT)) {
 			// Convert to a value between 0.0f and 1.0f.
 			value = 0.5f + value / 2.0f;
 		}
@@ -1875,7 +1593,7 @@ void Input::joy_hat(int p_device, BitField<HatMask> p_val) {
 
 	const Joypad &joy = joy_names[p_device];
 
-	JoyEvent map[(size_t)HatDir::MAX];
+	JoyEvent map[(size_t)HatDir::MAX] = {};
 
 	map[(size_t)HatDir::UP].type = TYPE_BUTTON;
 	map[(size_t)HatDir::UP].index = (int)JoyButton::DPAD_UP;
@@ -1894,7 +1612,10 @@ void Input::joy_hat(int p_device, BitField<HatMask> p_val) {
 	map[(size_t)HatDir::LEFT].value = 0;
 
 	if (joy.mapping != -1) {
-		_get_mapped_hat_events(map_db[joy.mapping], (HatDir)0, map);
+		const Vector<InputJoyBinding> &bindings = map_db[joy.mapping].bindings;
+		if (!godot_input_map_hat(bindings.ptr(), bindings.size(), map)) {
+			ERR_PRINT_ONCE("Joypad button mapping error.");
+		}
 	}
 
 	int cur_val = joy_names[p_device].hat_current;
@@ -1974,29 +1695,6 @@ void Input::_axis_event(int p_device, JoyAxis p_axis, float p_value) {
 	parse_input_event(ievent);
 }
 
-void Input::_update_action_cache(const StringName &p_action_name, ActionState &r_action_state) {
-	// Update the action cache, computed from the per-device and per-event states.
-	r_action_state.cache.pressed = false;
-	r_action_state.cache.strength = 0.0;
-	r_action_state.cache.raw_strength = 0.0;
-
-	int max_event = InputMap::get_singleton()->action_get_events(p_action_name)->size() + 1; // +1 comes from InputEventAction.
-	for (const KeyValue<int, ActionState::DeviceState> &kv : r_action_state.device_states) {
-		const ActionState::DeviceState &device_state = kv.value;
-		for (int i = 0; i < max_event; i++) {
-			r_action_state.cache.pressed = r_action_state.cache.pressed || device_state.pressed[i];
-			r_action_state.cache.strength = MAX(r_action_state.cache.strength, device_state.strength[i]);
-			r_action_state.cache.raw_strength = MAX(r_action_state.cache.raw_strength, device_state.raw_strength[i]);
-		}
-	}
-
-	if (r_action_state.api_pressed) {
-		r_action_state.cache.pressed = true;
-		r_action_state.cache.strength = MAX(r_action_state.cache.strength, r_action_state.api_strength);
-		r_action_state.cache.raw_strength = MAX(r_action_state.cache.raw_strength, r_action_state.api_strength); // Use the strength as raw_strength for API-pressed states.
-	}
-}
-
 void Input::_update_joypad_features(int p_device) {
 	Joypad *joypad = joy_names.getptr(p_device);
 	if (!joypad || joypad->features == nullptr) {
@@ -2024,180 +1722,6 @@ void Input::_update_joypad_features(int p_device) {
 	}
 }
 
-Input::JoyEvent Input::_get_mapped_button_event(const JoyDeviceMapping &p_mapping, JoyButton p_button) {
-	JoyEvent event;
-
-	for (int i = 0; i < p_mapping.bindings.size(); i++) {
-		const JoyBinding binding = p_mapping.bindings[i];
-		if (binding.inputType == TYPE_BUTTON && binding.input.button == p_button) {
-			event.type = binding.outputType;
-			switch (binding.outputType) {
-				case TYPE_BUTTON:
-					event.index = (int)binding.output.button;
-					return event;
-				case TYPE_AXIS:
-					event.index = (int)binding.output.axis.axis;
-					switch (binding.output.axis.range) {
-						case POSITIVE_HALF_AXIS:
-							event.value = 1;
-							break;
-						case NEGATIVE_HALF_AXIS:
-							event.value = -1;
-							break;
-						case FULL_AXIS:
-							// It doesn't make sense for a button to map to a full axis,
-							// but keeping as a default for a trigger with a positive half-axis.
-							event.value = 1;
-							break;
-					}
-					return event;
-				default:
-					ERR_PRINT_ONCE("Joypad button mapping error.");
-			}
-		}
-	}
-	return event;
-}
-
-Input::JoyEvent Input::_get_mapped_axis_event(const JoyDeviceMapping &p_mapping, JoyAxis p_axis, float p_value, JoyAxisRange &r_range) {
-	JoyEvent event;
-
-	for (int i = 0; i < p_mapping.bindings.size(); i++) {
-		const JoyBinding binding = p_mapping.bindings[i];
-		if (binding.inputType == TYPE_AXIS && binding.input.axis.axis == p_axis) {
-			float value = p_value;
-			if (binding.input.axis.invert) {
-				value = -value;
-			}
-			if (binding.input.axis.range == FULL_AXIS ||
-					(binding.input.axis.range == POSITIVE_HALF_AXIS && value >= 0) ||
-					(binding.input.axis.range == NEGATIVE_HALF_AXIS && value < 0)) {
-				event.type = binding.outputType;
-				float shifted_positive_value = 0;
-				switch (binding.input.axis.range) {
-					case POSITIVE_HALF_AXIS:
-						shifted_positive_value = value;
-						break;
-					case NEGATIVE_HALF_AXIS:
-						shifted_positive_value = value + 1;
-						break;
-					case FULL_AXIS:
-						shifted_positive_value = (value + 1) / 2;
-						break;
-				}
-				switch (binding.outputType) {
-					case TYPE_BUTTON:
-						event.index = (int)binding.output.button;
-						switch (binding.input.axis.range) {
-							case POSITIVE_HALF_AXIS:
-								event.value = shifted_positive_value;
-								break;
-							case NEGATIVE_HALF_AXIS:
-								event.value = 1 - shifted_positive_value;
-								break;
-							case FULL_AXIS:
-								// It doesn't make sense for a full axis to map to a button,
-								// but keeping as a default for a trigger with a positive half-axis.
-								event.value = (shifted_positive_value * 2) - 1;
-								break;
-						}
-						return event;
-					case TYPE_AXIS:
-						event.index = (int)binding.output.axis.axis;
-						event.value = value;
-						r_range = binding.output.axis.range;
-						if (binding.output.axis.range != binding.input.axis.range) {
-							switch (binding.output.axis.range) {
-								case POSITIVE_HALF_AXIS:
-									event.value = shifted_positive_value;
-									break;
-								case NEGATIVE_HALF_AXIS:
-									event.value = shifted_positive_value - 1;
-									break;
-								case FULL_AXIS:
-									event.value = (shifted_positive_value * 2) - 1;
-									break;
-							}
-						}
-						return event;
-					default:
-						ERR_PRINT_ONCE("Joypad axis mapping error.");
-				}
-			}
-		}
-	}
-	return event;
-}
-
-void Input::_get_mapped_hat_events(const JoyDeviceMapping &p_mapping, HatDir p_hat, JoyEvent r_events[(size_t)HatDir::MAX]) {
-	for (int i = 0; i < p_mapping.bindings.size(); i++) {
-		const JoyBinding binding = p_mapping.bindings[i];
-		if (binding.inputType == TYPE_HAT && binding.input.hat.hat == p_hat) {
-			HatDir hat_direction;
-			switch (binding.input.hat.hat_mask) {
-				case HatMask::UP:
-					hat_direction = HatDir::UP;
-					break;
-				case HatMask::RIGHT:
-					hat_direction = HatDir::RIGHT;
-					break;
-				case HatMask::DOWN:
-					hat_direction = HatDir::DOWN;
-					break;
-				case HatMask::LEFT:
-					hat_direction = HatDir::LEFT;
-					break;
-				default:
-					ERR_PRINT_ONCE("Joypad button mapping error.");
-					continue;
-			}
-
-			r_events[(size_t)hat_direction].type = binding.outputType;
-			switch (binding.outputType) {
-				case TYPE_BUTTON:
-					r_events[(size_t)hat_direction].index = (int)binding.output.button;
-					break;
-				case TYPE_AXIS:
-					r_events[(size_t)hat_direction].index = (int)binding.output.axis.axis;
-					switch (binding.output.axis.range) {
-						case POSITIVE_HALF_AXIS:
-							r_events[(size_t)hat_direction].value = 1;
-							break;
-						case NEGATIVE_HALF_AXIS:
-							r_events[(size_t)hat_direction].value = -1;
-							break;
-						case FULL_AXIS:
-							// It doesn't make sense for a hat direction to map to a full axis,
-							// but keeping as a default for a trigger with a positive half-axis.
-							r_events[(size_t)hat_direction].value = 1;
-							break;
-					}
-					break;
-				default:
-					ERR_PRINT_ONCE("Joypad button mapping error.");
-			}
-		}
-	}
-}
-
-JoyButton Input::_get_output_button(const String &p_output) {
-	for (int i = 0; i < (int)JoyButton::SDL_MAX; i++) {
-		if (p_output == _joy_buttons[i]) {
-			return JoyButton(i);
-		}
-	}
-	return JoyButton::INVALID;
-}
-
-JoyAxis Input::_get_output_axis(const String &p_output) {
-	for (int i = 0; i < (int)JoyAxis::SDL_MAX; i++) {
-		if (p_output == _joy_axes[i]) {
-			return JoyAxis(i);
-		}
-	}
-	return JoyAxis::INVALID;
-}
-
 void Input::parse_mapping(const String &p_mapping) {
 	_THREAD_SAFE_METHOD_;
 	JoyDeviceMapping mapping;
@@ -2210,97 +1734,36 @@ void Input::parse_mapping(const String &p_mapping) {
 	mapping.uid = entry[0];
 	mapping.name = entry[1];
 
-	int idx = 1;
-	while (++idx < entry.size()) {
-		if (entry[idx].is_empty()) {
-			continue;
-		}
-
-		String output = entry[idx].get_slicec(':', 0).remove_char(' ');
-		String input = entry[idx].get_slicec(':', 1).remove_char(' ');
-		if (output.length() < 1 || input.length() < 2) {
-			continue;
-		}
-
-		if (output == "platform" || output == "hint") {
-			continue;
-		}
-
-		JoyAxisRange output_range = FULL_AXIS;
-		if (output[0] == '+' || output[0] == '-') {
-			ERR_CONTINUE_MSG(output.length() < 2,
-					vformat("Invalid output entry \"%s\" in mapping:\n%s", entry[idx], p_mapping));
-			if (output[0] == '+') {
-				output_range = POSITIVE_HALF_AXIS;
-			} else if (output[0] == '-') {
-				output_range = NEGATIVE_HALF_AXIS;
-			}
-			output = output.substr(1);
-		}
-
-		JoyAxisRange input_range = FULL_AXIS;
-		if (input[0] == '+') {
-			input_range = POSITIVE_HALF_AXIS;
-			input = input.substr(1);
-		} else if (input[0] == '-') {
-			input_range = NEGATIVE_HALF_AXIS;
-			input = input.substr(1);
-		}
-		bool invert_axis = false;
-		if (input[input.length() - 1] == '~') {
-			invert_axis = true;
-			input = input.left(input.length() - 1);
-		}
-
-		JoyButton output_button = _get_output_button(output);
-		JoyAxis output_axis = _get_output_axis(output);
-		if (output_button == JoyButton::INVALID && output_axis == JoyAxis::INVALID) {
-			print_verbose(vformat("Unrecognized output string \"%s\" in mapping:\n%s", output, p_mapping));
-			continue;
-		}
-		ERR_CONTINUE_MSG(output_button != JoyButton::INVALID && output_axis != JoyAxis::INVALID,
-				vformat("Output string \"%s\" matched both button and axis in mapping:\n%s", output, p_mapping));
-
-		JoyBinding binding;
-		if (output_button != JoyButton::INVALID) {
-			binding.outputType = TYPE_BUTTON;
-			binding.output.button = output_button;
-		} else if (output_axis != JoyAxis::INVALID) {
-			binding.outputType = TYPE_AXIS;
-			binding.output.axis.axis = output_axis;
-			binding.output.axis.range = output_range;
-		}
-
-		switch (input[0]) {
-			case 'b':
-				binding.inputType = TYPE_BUTTON;
-				binding.input.button = (JoyButton)input.substr(1).to_int();
+	for (int i = 2; i < entry.size(); ++i) {
+		CharString field = entry[i].utf8();
+		InputJoyBinding binding;
+		switch (godot_input_parse_binding(field.get_data(), field.length(), &binding)) {
+			case InputBindingStatus::VALID:
+				mapping.bindings.push_back(binding);
 				break;
-			case 'a':
-				binding.inputType = TYPE_AXIS;
-				binding.input.axis.axis = (JoyAxis)input.substr(1).to_int();
-				binding.input.axis.range = input_range;
-				binding.input.axis.invert = invert_axis;
+			case InputBindingStatus::SKIP:
 				break;
-			case 'h':
-				ERR_CONTINUE_MSG(input.length() != 4 || input[2] != '.',
-						vformat("Invalid had input \"%s\" in mapping:\n%s", input, p_mapping));
-				binding.inputType = TYPE_HAT;
-				binding.input.hat.hat = (HatDir)input.substr(1, 1).to_int();
-				binding.input.hat.hat_mask = static_cast<HatMask>(input.substr(3).to_int());
+			case InputBindingStatus::UNKNOWN_OUTPUT:
+				print_verbose(vformat("Unrecognized output in entry \"%s\" in mapping:\n%s", entry[i], p_mapping));
 				break;
-			default:
-				ERR_CONTINUE_MSG(true, vformat("Unrecognized input string \"%s\" in mapping:\n%s", input, p_mapping));
+			case InputBindingStatus::INVALID_OUTPUT:
+			case InputBindingStatus::INVALID_INPUT:
+			case InputBindingStatus::INVALID_HAT:
+				ERR_PRINT(vformat("Invalid entry \"%s\" in mapping:\n%s", entry[i], p_mapping));
+				break;
 		}
-
-		mapping.bindings.push_back(binding);
 	}
 
 	map_db.push_back(mapping);
 }
 
 void Input::add_joy_mapping(const String &p_mapping, bool p_update_existing) {
+	_THREAD_SAFE_METHOD_
+	const int previous_size = map_db.size();
 	parse_mapping(p_mapping);
+	if (previous_size == map_db.size()) {
+		return;
+	}
 	if (p_update_existing) {
 		const String uid = p_mapping.get_slicec(',', 0);
 		for (KeyValue<int, Joypad> &E : joy_names) {
@@ -2313,72 +1776,25 @@ void Input::add_joy_mapping(const String &p_mapping, bool p_update_existing) {
 }
 
 void Input::remove_joy_mapping(const String &p_guid) {
-	// One GUID can exist multiple times in `map_db`, and
-	// `add_joy_mapping` can choose not to update the existing mapping,
-	// so the indices can be all over the place. Therefore we need to remember them.
-	Vector<int> removed_idx;
-	int min_removed_idx = -1;
-	int max_removed_idx = -1;
-	int fallback_mapping_offset = 0;
-
-	for (int i = map_db.size() - 1; i >= 0; i--) {
-		if (p_guid == map_db[i].uid) {
+	_THREAD_SAFE_METHOD_
+	Vector<int32_t> removed;
+	for (int i = map_db.size() - 1; i >= 0; --i) {
+		if (map_db[i].uid == p_guid) {
 			map_db.remove_at(i);
-
-			if (max_removed_idx == -1) {
-				max_removed_idx = i;
-			}
-			min_removed_idx = i;
-			removed_idx.push_back(i);
-
-			if (i < fallback_mapping) {
-				fallback_mapping_offset++;
-			} else if (i == fallback_mapping) {
-				fallback_mapping = -1;
-				WARN_PRINT_ONCE(vformat("Removed fallback joypad input mapping \"%s\". This could lead to joypads not working as intended.", p_guid));
-			}
+			removed.push_back(i);
 		}
 	}
-
-	if (min_removed_idx == -1) {
-		return; // Nothing removed.
+	if (removed.is_empty()) {
+		return;
 	}
-
-	if (fallback_mapping > 0) {
-		// Fix the shifted index.
-		fallback_mapping -= fallback_mapping_offset;
+	const int previous_fallback = fallback_mapping;
+	fallback_mapping = godot_input_remap_index(previous_fallback, removed.ptr(), removed.size(), -1);
+	if (previous_fallback >= 0 && fallback_mapping < 0) {
+		WARN_PRINT_ONCE(vformat("Removed fallback joypad input mapping \"%s\". This could lead to joypads not working as intended.", p_guid));
 	}
-
-	int removed_idx_size = removed_idx.size();
-
-	// Update joypad mapping references: some
-	// * should use the fallback_mapping (if set; if not, they get unmapped), or
-	// * need their mapping reference fixed, because the deletion(s) offset them.
 	for (KeyValue<int, Joypad> &E : joy_names) {
-		Joypad &joy = E.value;
-		if (joy.mapping < min_removed_idx) {
-			continue; // Not affected.
-		}
-
-		if (joy.mapping > max_removed_idx) {
-			_set_joypad_mapping(joy, joy.mapping - removed_idx_size);
-			continue; // Simple offset fix.
-		}
-
-		// removed_idx is in reverse order (ie. high to low), because the first loop is in reverse order.
-		for (int i = 0; i < removed_idx.size(); i++) {
-			if (removed_idx[i] == joy.mapping) {
-				// Set to fallback_mapping, if defined, else unmap the joypad.
-				// Currently, the fallback_mapping is only set internally, and only for Android.
-				_set_joypad_mapping(joy, fallback_mapping);
-				break;
-			}
-			if (removed_idx[i] < joy.mapping) {
-				// Complex offset fix:
-				// This mapping was shifted by `(removed_idx_size - i)` deletions.
-				_set_joypad_mapping(joy, joy.mapping - (removed_idx_size - i));
-				break;
-			}
+		if (E.value.mapping >= removed[removed.size() - 1]) {
+			_set_joypad_mapping(E.value, godot_input_remap_index(E.value.mapping, removed.ptr(), removed.size(), fallback_mapping));
 		}
 	}
 }
@@ -2452,7 +1868,8 @@ bool Input::is_input_disabled() const {
 	return disable_input;
 }
 
-Input::Input() {
+Input::Input() :
+		pressed_state(godot_input_state_new()) {
 	singleton = this;
 
 	// Parse default mappings.
@@ -2511,6 +1928,10 @@ Input::Input() {
 }
 
 Input::~Input() {
+	for (const KeyValue<StringName, RustInputAction *> &E : action_states) {
+		godot_input_action_free(E.value);
+	}
+	godot_input_state_free(pressed_state);
 	singleton = nullptr;
 }
 

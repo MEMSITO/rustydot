@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  shortcut.cpp                                                          */
+/*  shortcut_bindings.cpp                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,15 +30,16 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "shortcut.h"
-
+#include "core/input/input_rust.h"
+#include "core/input/shortcut.h"
 #include "core/object/class_db.h"
 
 void Shortcut::set_events(const Array &p_events) {
-	for (int i = 0; i < p_events.size(); i++) {
-		Ref<InputEventShortcut> ies = p_events[i];
-		ERR_FAIL_COND_MSG(ies.is_valid(), "Cannot set a shortcut event to an instance of InputEventShortcut.");
-	}
+	const int nested = godot_shortcut_find(&p_events, p_events.size(), [](const void *p_array, int32_t p_index) {
+		Ref<InputEventShortcut> event = (*static_cast<const Array *>(p_array))[p_index];
+		return event.is_valid();
+	});
+	ERR_FAIL_COND_MSG(nested >= 0, "Cannot set a shortcut event to an instance of InputEventShortcut.");
 
 	events = p_events;
 	emit_changed();
@@ -64,28 +65,30 @@ bool Shortcut::matches_event(const Ref<InputEvent> &p_event) const {
 		}
 	}
 
-	for (int i = 0; i < events.size(); i++) {
-		Ref<InputEvent> ie = events[i];
-		bool valid = ie.is_valid() && ie->is_match(p_event);
+	struct Search {
+		const Array &events;
+		const Ref<InputEvent> &event;
+	} search{ events, p_event };
+	return godot_shortcut_find(&search, events.size(), [](const void *p_context, int32_t p_index) {
+		const Search &context = *static_cast<const Search *>(p_context);
+		Ref<InputEvent> binding = context.events[p_index];
+		return binding.is_valid() && binding->is_match(context.event);
+	}) >= 0;
+}
 
-		// Stop on first valid event - don't need to check further.
-		if (valid) {
-			return true;
-		}
-	}
-
-	return false;
+static int first_shortcut_event(const Array &p_events) {
+	return godot_shortcut_find(&p_events, p_events.size(), [](const void *p_array, int32_t p_index) {
+		Ref<InputEvent> event = (*static_cast<const Array *>(p_array))[p_index];
+		return event.is_valid();
+	});
 }
 
 String Shortcut::get_as_text() const {
-	for (int i = 0; i < events.size(); i++) {
-		Ref<InputEvent> ie = events[i];
-		// Return first shortcut which is valid
-		if (ie.is_valid()) {
-			return ie->as_text();
-		}
+	const int index = first_shortcut_event(events);
+	if (index >= 0) {
+		Ref<InputEvent> event = events[index];
+		return event->as_text();
 	}
-
 	return "None";
 }
 
@@ -101,15 +104,7 @@ Ref<Shortcut> Shortcut::make_from_action(const StringName &p_action) {
 }
 
 bool Shortcut::has_valid_event() const {
-	// Tests if there is ANY input event which is valid.
-	for (int i = 0; i < events.size(); i++) {
-		Ref<InputEvent> ie = events[i];
-		if (ie.is_valid()) {
-			return true;
-		}
-	}
-
-	return false;
+	return first_shortcut_event(events) >= 0;
 }
 
 void Shortcut::_bind_methods() {
@@ -125,22 +120,9 @@ void Shortcut::_bind_methods() {
 }
 
 bool Shortcut::is_event_array_equal(const Array &p_event_array1, const Array &p_event_array2) {
-	if (p_event_array1.size() != p_event_array2.size()) {
-		return false;
-	}
-
-	bool is_same = true;
-	for (int i = 0; i < p_event_array1.size(); i++) {
-		Ref<InputEvent> ie_1 = p_event_array1[i];
-		Ref<InputEvent> ie_2 = p_event_array2[i];
-
-		is_same = ie_1->is_match(ie_2);
-
-		// Break on the first that doesn't match - don't need to check further.
-		if (!is_same) {
-			break;
-		}
-	}
-
-	return is_same;
+	return godot_shortcut_equal(&p_event_array1, p_event_array1.size(), &p_event_array2, p_event_array2.size(), [](const void *p_left, const void *p_right, int32_t p_index) {
+		Ref<InputEvent> left = (*static_cast<const Array *>(p_left))[p_index];
+		Ref<InputEvent> right = (*static_cast<const Array *>(p_right))[p_index];
+		return left.is_valid() && left->is_match(right);
+	});
 }

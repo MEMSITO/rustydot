@@ -33,6 +33,7 @@
 #pragma once
 
 #include "core/input/input_event.h"
+#include "core/input/input_state.h"
 #include "core/object/object.h"
 #include "core/os/keyboard.h"
 #include "core/os/thread_safe.h"
@@ -112,12 +113,7 @@ public:
 private:
 	BitField<MouseButtonMask> mouse_button_mask = MouseButtonMask::NONE;
 
-	RBSet<Key> key_label_pressed;
-	RBSet<Key> physical_keys_pressed;
-	RBSet<Key> keys_pressed;
-	RBSet<JoyButton> joy_buttons_pressed;
-	RBMap<JoyAxis, float> _joy_axis;
-	//RBMap<StringName,int> custom_action_press;
+	RustInputState *pressed_state;
 	bool gravity_enabled = false;
 	Vector3 gravity;
 	bool accelerometer_enabled = false;
@@ -136,34 +132,8 @@ private:
 	bool application_focused = true;
 	bool embedder_focused = false;
 
-	struct ActionState {
-		uint64_t pressed_physics_frame = UINT64_MAX;
-		uint64_t pressed_process_frame = UINT64_MAX;
-		uint64_t released_physics_frame = UINT64_MAX;
-		uint64_t released_process_frame = UINT64_MAX;
-		ObjectID pressed_event_id;
-		ObjectID released_event_id;
-		bool exact = true;
-
-		struct DeviceState {
-			bool pressed[MAX_EVENT] = { false };
-			float strength[MAX_EVENT] = { 0.0 };
-			float raw_strength[MAX_EVENT] = { 0.0 };
-			InputEventType event_type[MAX_EVENT] = { InputEventType::INVALID };
-		};
-		bool api_pressed = false;
-		float api_strength = 0.0;
-		HashMap<int, DeviceState> device_states;
-
-		// Cache.
-		struct ActionStateCache {
-			bool pressed = false;
-			float strength = false;
-			float raw_strength = false;
-		} cache;
-	};
-
-	HashMap<StringName, ActionState> action_states;
+	HashMap<StringName, RustInputAction *> action_states;
+	RustInputAction *_ensure_action_state(const StringName &p_action);
 
 	bool emulate_touch_from_mouse = false;
 	bool emulate_mouse_from_touch = false;
@@ -212,16 +182,7 @@ private:
 
 	HashMap<int, TouchpadInfo> joy_touch;
 
-	struct VelocityTrack {
-		uint64_t last_tick = 0;
-		Vector2 velocity;
-		Vector2 screen_velocity;
-		Vector2 accum;
-		Vector2 screen_accum;
-		float accum_t = 0.0f;
-		float min_ref_frame;
-		float max_ref_frame;
-
+	struct VelocityTrack : InputVelocityState {
 		void update(const Vector2 &p_delta_p, const Vector2 &p_screen_delta_p);
 		void reset();
 		VelocityTrack();
@@ -260,66 +221,20 @@ private:
 		TYPE_MAX,
 	};
 
-	enum JoyAxisRange {
-		NEGATIVE_HALF_AXIS = -1,
-		FULL_AXIS = 0,
-		POSITIVE_HALF_AXIS = 1
-	};
-
-	struct JoyEvent {
-		int type = TYPE_MAX;
-		int index = -1; // Can be either JoyAxis or JoyButton.
-		float value = 0.f;
-	};
-
-	struct JoyBinding {
-		JoyType inputType;
-		union {
-			JoyButton button;
-
-			struct {
-				JoyAxis axis;
-				JoyAxisRange range;
-				bool invert;
-			} axis;
-
-			struct {
-				HatDir hat;
-				HatMask hat_mask;
-			} hat;
-
-		} input;
-
-		JoyType outputType;
-		union {
-			JoyButton button;
-
-			struct {
-				JoyAxis axis;
-				JoyAxisRange range;
-			} axis;
-
-		} output;
-	};
+	using JoyEvent = InputJoyEvent;
 
 	struct JoyDeviceMapping {
 		String uid;
 		String name;
-		Vector<JoyBinding> bindings;
+		Vector<InputJoyBinding> bindings;
 	};
 
 	Vector<JoyDeviceMapping> map_db;
 
 	void _set_joypad_mapping(Joypad &p_js, int p_map_index);
 
-	JoyEvent _get_mapped_button_event(const JoyDeviceMapping &p_mapping, JoyButton p_button);
-	JoyEvent _get_mapped_axis_event(const JoyDeviceMapping &p_mapping, JoyAxis p_axis, float p_value, JoyAxisRange &r_range);
-	void _get_mapped_hat_events(const JoyDeviceMapping &p_mapping, HatDir p_hat, JoyEvent r_events[(size_t)HatDir::MAX]);
-	JoyButton _get_output_button(const String &p_output);
-	JoyAxis _get_output_axis(const String &p_output);
 	void _button_event(int p_device, JoyButton p_index, bool p_pressed);
 	void _axis_event(int p_device, JoyAxis p_axis, float p_value);
-	void _update_action_cache(const StringName &p_action_name, ActionState &r_action_state);
 	void _update_joypad_features(int p_device);
 
 	void _parse_input_event_impl(const Ref<InputEvent> &p_event, bool p_is_emulated);
