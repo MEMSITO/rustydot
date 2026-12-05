@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  fuzzy_search.cpp                                                      */
+/*  fuzzy_search_bindings.cpp                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,12 +30,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "fuzzy_search.h"
-
 #include "core/object/class_db.h"
+#include "core/string/fuzzy_search.h"
+#include "core/string/string_rust.h"
 #include "core/variant/typed_array.h"
-
-static const String boundary_chars = "/\\-_. ";
 
 static bool _is_valid_interval(const Vector2i &p_interval) {
 	// Empty intervals are represented as (-1, -1).
@@ -52,58 +50,22 @@ static Vector2i _extend_interval(const Vector2i &p_a, const Vector2i &p_b) {
 	return Vector2i(MIN(p_a.x, p_b.x), MAX(p_a.y, p_b.y));
 }
 
-static bool _is_word_boundary(const String &p_str, int p_index) {
-	if (p_index == -1 || p_index == p_str.length()) {
-		return true;
-	}
-	return boundary_chars.find_char(p_str[p_index]) != -1;
-}
-
 bool FuzzySearchToken::try_exact_match(FuzzyTokenMatch &p_match, const String &p_target, int p_offset) const {
 	p_match.token_idx = idx;
 	p_match.token_length = string.length();
-	int match_idx = p_target.find(string, p_offset);
-	if (match_idx == -1) {
-		return false;
-	}
-	p_match.add_substring(match_idx, string.length());
-	return true;
+	return rd_fuzzy_match(string.ptr(), string.length(), p_target.ptr(), p_target.length(), p_offset,
+			0, true, FuzzyTokenMatch::_append_run, &p_match);
 }
 
 bool FuzzySearchToken::try_fuzzy_match(FuzzyTokenMatch &p_match, const String &p_target, int p_offset, int p_miss_budget) const {
 	p_match.token_idx = idx;
 	p_match.token_length = string.length();
-	int run_start = -1;
-	int run_len = 0;
+	return rd_fuzzy_match(string.ptr(), string.length(), p_target.ptr(), p_target.length(), p_offset,
+			p_miss_budget, false, FuzzyTokenMatch::_append_run, &p_match);
+}
 
-	// Search for the subsequence string in p_target starting from p_offset, recording each substring for
-	// later scoring and display.
-	for (int i = 0; i < string.length(); i++) {
-		int new_offset = p_target.find_char(string[i], p_offset);
-		if (new_offset < 0) {
-			p_miss_budget--;
-			if (p_miss_budget < 0) {
-				return false;
-			}
-		} else {
-			if (run_start == -1 || p_offset != new_offset) {
-				if (run_start != -1) {
-					p_match.add_substring(run_start, run_len);
-				}
-				run_start = new_offset;
-				run_len = 1;
-			} else {
-				run_len += 1;
-			}
-			p_offset = new_offset + 1;
-		}
-	}
-
-	if (run_start != -1) {
-		p_match.add_substring(run_start, run_len);
-	}
-
-	return true;
+void FuzzyTokenMatch::_append_run(void *p_context, int32_t p_start, int32_t p_length) {
+	static_cast<FuzzyTokenMatch *>(p_context)->add_substring(p_start, p_length);
 }
 
 void FuzzyTokenMatch::add_substring(int p_substring_start, int p_substring_length) {
@@ -111,73 +73,6 @@ void FuzzyTokenMatch::add_substring(int p_substring_start, int p_substring_lengt
 	matched_length += p_substring_length;
 	Vector2i substring_interval = { p_substring_start, p_substring_start + p_substring_length - 1 };
 	interval = _extend_interval(interval, substring_interval);
-}
-
-bool FuzzyTokenMatch::intersects(const Vector2i &p_other_interval) const {
-	if (!_is_valid_interval(interval) || !_is_valid_interval(p_other_interval)) {
-		return false;
-	}
-	return interval.y >= p_other_interval.x && interval.x <= p_other_interval.y;
-}
-
-bool FuzzySearchMatch::_can_add_token_match(const FuzzyTokenMatch &p_match) const {
-	if (p_match.get_miss_count() > miss_budget) {
-		return false;
-	}
-
-	if (p_match.intersects(match_interval)) {
-		if (token_matches.size() == 1) {
-			return false;
-		}
-		for (const FuzzyTokenMatch &existing_match : token_matches) {
-			if (existing_match.intersects(p_match.interval)) {
-				return false;
-			}
-		}
-	}
-
-	return true;
-}
-
-bool FuzzyTokenMatch::is_case_insensitive(const String &p_original, const String &p_adjusted) const {
-	for (const Vector2i &substr : substrings) {
-		const int end = substr.x + substr.y;
-		for (int i = substr.x; i < end; i++) {
-			if (p_original[i] != p_adjusted[i]) {
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
-void FuzzySearchMatch::_score_token_match(FuzzyTokenMatch &p_match, bool p_case_insensitive) const {
-	// This can always be tweaked more. The intuition is that exact matches should almost always
-	// be prioritized over broken up matches, and other criteria more or less act as tie breakers.
-
-	p_match.score = -20 * p_match.get_miss_count() - (p_case_insensitive ? 3 : 0);
-
-	for (const Vector2i &substring : p_match.substrings) {
-		// Score longer substrings higher than short substrings
-		int substring_score = substring.y * substring.y;
-		// Score matches in the filename higher than those earlier in the path
-		if (substring.x > dir_index) {
-			substring_score *= 2;
-		}
-		// Score matches on a word boundary higher than matches within a word
-		if (_is_word_boundary(target, substring.x - 1) || _is_word_boundary(target, substring.x + substring.y)) {
-			substring_score += 4;
-		}
-		// Score matches on filename start higher than matches later in filename
-		if (substring.x - 1 == dir_index) {
-			substring_score += 4;
-		}
-		// Score exact query matches higher than non-compact subsequence matches
-		if (substring.y == p_match.token_length) {
-			substring_score += 100;
-		}
-		p_match.score += substring_score;
-	}
 }
 
 void FuzzySearchMatch::_maybe_apply_token_order_score_bonus() {
@@ -343,43 +238,20 @@ bool FuzzySearch::_search_tokens(const Vector<FuzzySearchToken> &p_tokens, const
 
 	String adjusted_target = case_sensitive ? p_target : p_target.to_lower();
 
-	// For each token, eagerly generate subsequences starting from index 0 and keep the best scoring one
-	// which does not conflict with prior token matches. This is not ensured to find the highest scoring
-	// combination of matches, or necessarily the highest scoring single subsequence, as it only considers
-	// eager subsequences for a given index, and likewise eagerly finds matches for each token in sequence.
+	Vector<RdStringRange> used;
 	for (const FuzzySearchToken &token : p_tokens) {
-		FuzzyTokenMatch best_match;
-		int offset = start_offset;
-
-		while (true) {
-			FuzzyTokenMatch match;
-			if (exact_token_matches) {
-				if (!token.try_exact_match(match, adjusted_target, offset)) {
-					break;
-				}
-			} else {
-				if (!token.try_fuzzy_match(match, adjusted_target, offset, r_result->miss_budget)) {
-					break;
-				}
-			}
-			if (r_result->_can_add_token_match(match)) {
-				r_result->_score_token_match(match, match.is_case_insensitive(p_target, adjusted_target));
-				if (best_match.token_idx == -1 || best_match.score < match.score) {
-					best_match = match;
-				}
-			}
-			if (_is_valid_interval(match.interval)) {
-				offset = match.interval.x + 1;
-			} else {
-				break;
-			}
-		}
-
-		if (best_match.token_idx == -1) {
+		FuzzyTokenMatch best;
+		best.token_idx = token.idx;
+		best.token_length = token.string.length();
+		if (!rd_fuzzy_best(token.string.ptr(), token.string.length(), adjusted_target.ptr(), p_target.ptr(), p_target.length(),
+					start_offset, r_result->miss_budget, exact_token_matches, r_result->dir_index, used.ptr(), used.size(),
+					FuzzyTokenMatch::_append_run, &best, &best.score)) {
 			return false;
 		}
-
-		r_result->_add_token_match(best_match);
+		if (_is_valid_interval(best.interval)) {
+			used.push_back({ best.interval.x, best.interval.y - best.interval.x + 1 });
+		}
+		r_result->_add_token_match(best);
 	}
 
 	if (r_result->match_interval.x == -1) {

@@ -57,13 +57,7 @@ class TranslationDomain : public RefCounted {
 	HashSet<Ref<Translation>> translations;
 	PseudolocalizationConfig pseudolocalization;
 
-	String _get_override_string(const String &p_message) const;
-	String _double_vowels(const String &p_message) const;
-	String _replace_with_accented_string(const String &p_message) const;
-	String _wrap_with_fakebidi_characters(const String &p_message) const;
 	String _add_padding(const String &p_message, int p_length) const;
-	const char32_t *_get_accented_version(char32_t p_character) const;
-	bool _is_placeholder(const String &p_message, int p_index) const;
 
 protected:
 	static void _bind_methods();

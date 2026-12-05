@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  string_builder.cpp                                                    */
+/*  string_builder_bindings.cpp                                           */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,71 +30,30 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "string_builder.h"
+#include "core/string/bridge/string_output.h"
+#include "core/string/string_builder.h"
 
 StringBuilder &StringBuilder::append(const String &p_string) {
-	if (p_string.is_empty()) {
-		return *this;
+	if (!p_string.is_empty()) {
+		const size_t length = p_string.length();
+		ERR_FAIL_COND_V(length > INT32_MAX - 1 - string_length, *this);
+		strings.push_back(p_string);
+		pieces.push_back({ p_string.ptr(), length, false });
+		string_length += length;
 	}
-
-	strings.push_back(p_string);
-	appended_strings.push_back(-1);
-
-	string_length += p_string.length();
-
 	return *this;
 }
 
 StringBuilder &StringBuilder::append(const char *p_cstring) {
-	int32_t len = strlen(p_cstring);
-
-	c_strings.push_back(p_cstring);
-	appended_strings.push_back(len);
-
-	string_length += len;
-
+	const size_t length = strlen(p_cstring);
+	ERR_FAIL_COND_V(length > INT32_MAX - 1 - string_length, *this);
+	pieces.push_back({ p_cstring, length, true });
+	string_length += length;
 	return *this;
 }
 
 String StringBuilder::as_string() const {
-	if (string_length == 0) {
-		return "";
-	}
-
-	String string;
-	string.resize_uninitialized(string_length + 1);
-	char32_t *buffer = string.ptrw();
-
-	int current_position = 0;
-
-	int godot_string_elem = 0;
-	int c_string_elem = 0;
-
-	for (uint32_t i = 0; i < appended_strings.size(); i++) {
-		const int32_t str_len = appended_strings[i];
-
-		if (str_len == -1) {
-			// Godot string
-			const String &s = strings[godot_string_elem];
-
-			memcpy(buffer + current_position, s.ptr(), s.length() * sizeof(char32_t));
-
-			current_position += s.length();
-
-			godot_string_elem++;
-		} else {
-			const char *s = c_strings[c_string_elem];
-
-			for (int32_t j = 0; j < str_len; j++) {
-				buffer[current_position + j] = s[j];
-			}
-
-			current_position += str_len;
-
-			c_string_elem++;
-		}
-	}
-	buffer[current_position] = 0;
-
-	return string;
+	String result;
+	rd_string_join(pieces.ptr(), pieces.size(), nullptr, 0, rd_allocate_string, &result);
+	return result;
 }

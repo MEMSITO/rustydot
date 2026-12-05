@@ -55,9 +55,8 @@ class FuzzyTokenMatch {
 	int token_idx = -1;
 	Vector2i interval = Vector2i(-1, -1); // x and y are both inclusive indices.
 
+	static void _append_run(void *p_context, int32_t p_start, int32_t p_length);
 	void add_substring(int p_substring_start, int p_substring_length);
-	bool intersects(const Vector2i &p_other_interval) const;
-	bool is_case_insensitive(const String &p_original, const String &p_adjusted) const;
 	int get_miss_count() const { return token_length - matched_length; }
 
 public:
@@ -78,8 +77,6 @@ class FuzzySearchMatch : public RefCounted {
 	int miss_budget = 0;
 	Vector2i match_interval = Vector2i(-1, -1);
 
-	bool _can_add_token_match(const FuzzyTokenMatch &p_match) const;
-	void _score_token_match(FuzzyTokenMatch &p_match, bool p_case_insensitive) const;
 	void _add_token_match(const FuzzyTokenMatch &p_match);
 	void _maybe_apply_token_order_score_bonus();
 

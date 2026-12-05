@@ -5,14 +5,29 @@ on:
       - 'core/math/**'
       - 'core/os/**'
       - 'core/input/**'
+      - 'core/string/**'
       - 'tests/core/**'
       - 'misc/scripts/install_accesskit.py'
+      - 'misc/scripts/ucaps_fetch.py'
       - 'platform_methods.py'
+      - 'scu_builders.py'
       - 'version.py'
       - '.github/workflows/rustydot-math-ci.yml'
       - '.github/actions/rustydot-deps/**'
   pull_request:
-    paths: ['core/math/**', 'core/os/**', 'core/input/**', 'tests/core/**', 'misc/scripts/install_accesskit.py', 'platform_methods.py', 'version.py', '.github/workflows/rustydot-math-ci.yml', '.github/actions/rustydot-deps/**']
+    paths:
+      - 'core/math/**'
+      - 'core/os/**'
+      - 'core/input/**'
+      - 'core/string/**'
+      - 'tests/core/**'
+      - 'misc/scripts/install_accesskit.py'
+      - 'misc/scripts/ucaps_fetch.py'
+      - 'platform_methods.py'
+      - 'scu_builders.py'
+      - 'version.py'
+      - '.github/workflows/rustydot-math-ci.yml'
+      - '.github/actions/rustydot-deps/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
-      - name: Test and build Rust math, OS and input
+      - name: Test and build Rust math, OS, input and string
         run: |
           args=()
           if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  optimized_translation.cpp                                             */
+/*  optimized_translation_bindings.cpp                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,21 +30,15 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "optimized_translation.h"
-#include "optimized_translation.compat.inc"
-
 #include "core/object/class_db.h"
-#include "core/templates/pair.h"
+#include "core/string/optimized_translation.compat.inc"
+#include "core/string/optimized_translation.h"
+#include "core/string/string_rust.h"
+#include "core/templates/local_vector.h"
 
 extern "C" {
 #include <thirdparty/misc/smaz.h>
 }
-
-struct CompressedString {
-	int orig_len = 0;
-	CharString compressed;
-	int offset = 0;
-};
 
 bool OptimizedTranslation::generate(const Ref<Translation> &p_from) {
 	// This method compresses a Translation instance.
@@ -70,129 +64,53 @@ bool OptimizedTranslation::generate(const Ref<Translation> &p_from) {
 		}
 	}
 
-	int size = Math::larger_prime(keys.size());
+	const int size = Math::larger_prime(keys.size());
+	LocalVector<CharString> key_storage;
+	LocalVector<RdTranslationEntry> entries;
+	Vector<uint8_t> new_strings;
+	key_storage.reserve(keys.size());
+	entries.reserve(keys.size());
 
-	Vector<Vector<Pair<int, CharString>>> buckets;
-	Vector<HashMap<uint32_t, int>> table;
-	Vector<uint32_t> hfunc_table;
-	Vector<CompressedString> compressed;
-
-	table.resize(size);
-	hfunc_table.resize(size);
-	buckets.resize(size);
-	compressed.resize(keys.size());
-
-	int idx = 0;
-	int total_compression_size = 0;
-
-	for (const StringName &E : keys) {
-		//hash string
-		CharString cs = E.string().utf8();
-		uint32_t h = hash(0, cs.get_data());
-		Pair<int, CharString> p;
-		p.first = idx;
-		p.second = cs;
-		buckets.write[h % size].push_back(p);
-
-		//compress string
-		CharString src_s = p_from->get_message(E).string().utf8();
-		CompressedString ps;
-		ps.orig_len = src_s.size();
-		ps.offset = total_compression_size;
-
-		if (ps.orig_len != 0) {
+	for (const StringName &key : keys) {
+		key_storage.push_back(key.string().utf8());
+		const CharString src_s = p_from->get_message(key).string().utf8();
+		CharString compressed;
+		int original_size = src_s.size();
+		if (original_size != 0) {
 			CharString dst_s;
-			dst_s.resize_uninitialized(src_s.size());
+			ERR_FAIL_COND_V(dst_s.resize_uninitialized(src_s.size()) != OK, false);
 			int ret = smaz_compress(src_s.get_data(), src_s.size(), dst_s.ptrw(), src_s.size());
 			if (ret >= src_s.size()) {
-				//if compressed is larger than original, just use original
-				ps.orig_len = src_s.size();
-				ps.compressed = src_s;
+				compressed = src_s;
 			} else {
-				dst_s.resize_uninitialized(ret);
-				//ps.orig_len=;
-				ps.compressed = dst_s;
+				ERR_FAIL_COND_V(dst_s.resize_uninitialized(ret) != OK, false);
+				compressed = dst_s;
 			}
 		} else {
-			ps.orig_len = 1;
-			ps.compressed.resize_uninitialized(1);
-			ps.compressed[0] = 0;
+			original_size = 1;
+			ERR_FAIL_COND_V(compressed.resize_uninitialized(1) != OK, false);
+			compressed[0] = 0;
 		}
 
-		compressed.write[idx] = ps;
-		total_compression_size += ps.compressed.size();
-		idx++;
+		const int offset = new_strings.size();
+		ERR_FAIL_COND_V(compressed.size() > INT32_MAX - offset, false);
+		ERR_FAIL_COND_V(new_strings.resize_uninitialized(offset + compressed.size()) != OK, false);
+		memcpy(new_strings.ptrw() + offset, compressed.get_data(), compressed.size());
+		entries.push_back({ key_storage[key_storage.size() - 1].get_data(), uint32_t(offset), uint32_t(compressed.size()), uint32_t(original_size) });
 	}
 
-	int bucket_table_size = 0;
-
-	for (int i = 0; i < size; i++) {
-		const Vector<Pair<int, CharString>> &b = buckets[i];
-		HashMap<uint32_t, int> &t = table.write[i];
-
-		if (b.is_empty()) {
-			continue;
-		}
-
-		int d = 1;
-		int item = 0;
-
-		while (item < b.size()) {
-			uint32_t slot = hash(d, b[item].second.get_data());
-			if (t.has(slot)) {
-				item = 0;
-				d++;
-				t.clear();
-			} else {
-				t[slot] = b[item].first;
-				item++;
-			}
-		}
-
-		hfunc_table.write[i] = d;
-		bucket_table_size += 2 + b.size() * 4;
-	}
-
-	ERR_FAIL_COND_V(bucket_table_size == 0, false);
-
-	hash_table.resize(size);
-	bucket_table.resize(bucket_table_size);
-
-	int *htwb = hash_table.ptrw();
-	int *btwb = bucket_table.ptrw();
-
-	uint32_t *htw = (uint32_t *)&htwb[0];
-	uint32_t *btw = (uint32_t *)&btwb[0];
-
-	int btindex = 0;
-
-	for (int i = 0; i < size; i++) {
-		const HashMap<uint32_t, int> &t = table[i];
-		if (t.is_empty()) {
-			htw[i] = 0xFFFFFFFF; //nothing
-			continue;
-		}
-
-		htw[i] = btindex;
-		btw[btindex++] = t.size();
-		btw[btindex++] = hfunc_table[i];
-
-		for (const KeyValue<uint32_t, int> &E : t) {
-			btw[btindex++] = E.key;
-			btw[btindex++] = compressed[E.value].offset;
-			btw[btindex++] = compressed[E.value].compressed.size();
-			btw[btindex++] = compressed[E.value].orig_len;
-		}
-	}
-
-	strings.resize(total_compression_size);
-	uint8_t *cw = strings.ptrw();
-
-	for (int i = 0; i < compressed.size(); i++) {
-		memcpy(&cw[compressed[i].offset], compressed[i].compressed.get_data(), compressed[i].compressed.size());
-	}
-
-	ERR_FAIL_COND_V(btindex != bucket_table_size, false);
+	Vector<int> new_hash_table;
+	Vector<int> new_bucket_table;
+	ERR_FAIL_COND_V(new_hash_table.resize_uninitialized(size) != OK, false);
+	auto allocate = [](void *p_context, size_t p_words) -> int32_t * {
+		Vector<int> &table = *static_cast<Vector<int> *>(p_context);
+		ERR_FAIL_COND_V(table.resize_uninitialized(p_words) != OK, nullptr);
+		return table.ptrw();
+	};
+	ERR_FAIL_COND_V(!rd_translation_build_index(entries.ptr(), entries.size(), new_hash_table.ptrw(), size, allocate, &new_bucket_table), false);
+	hash_table = std::move(new_hash_table);
+	bucket_table = std::move(new_bucket_table);
+	strings = std::move(new_strings);
 	set_locale(p_from->get_locale());
 
 	return true;
@@ -269,7 +187,7 @@ StringName OptimizedTranslation::get_message(const StringName &p_src_text, const
 	}
 
 	CharString str = p_src_text.string().utf8();
-	uint32_t h = hash(0, str.get_data());
+	uint32_t h = rd_translation_hash(0, str.get_data());
 
 	const int *htr = hash_table.ptr();
 	const uint32_t *htptr = (const uint32_t *)&htr[0];
@@ -285,7 +203,7 @@ StringName OptimizedTranslation::get_message(const StringName &p_src_text, const
 		return StringName(); // Helper already prints an error.
 	}
 
-	h = hash(bucket->func, str.get_data());
+	h = rd_translation_hash(bucket->func, str.get_data());
 
 	int idx = -1;
 

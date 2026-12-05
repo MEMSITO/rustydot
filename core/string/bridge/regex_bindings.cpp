@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  regex.cpp                                                             */
+/*  regex_bindings.cpp                                                    */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,11 +30,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "regex.h"
-#include "regex.compat.inc"
-
 #include "core/object/class_db.h"
 #include "core/os/memory.h"
+#include "core/string/regex.compat.inc"
+#include "core/string/regex.h"
 
 #ifndef PCRE2_STATIC
 #define PCRE2_STATIC

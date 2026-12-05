@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  plural_rules.cpp                                                      */
+/*  plural_rules_bindings.cpp                                             */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,9 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "plural_rules.h"
-
 #include "core/math/expression.h"
+#include "core/string/plural_rules.h"
+#include "core/string/string_rust.h"
 
 int PluralRules::_eq_test(const Array &p_input_val, const Ref<EQNode> &p_node, const Variant &p_result) const {
 	if (p_node.is_null()) {
@@ -54,66 +54,16 @@ int PluralRules::_eq_test(const Array &p_input_val, const Ref<EQNode> &p_node, c
 	}
 }
 
-int PluralRules::_find_unquoted(const String &p_src, char32_t p_chr) const {
-	const int len = p_src.length();
-	if (len == 0) {
-		return -1;
-	}
-
-	const char32_t *src = p_src.get_data();
-	bool in_quote = false;
-	for (int i = 0; i < len; i++) {
-		if (in_quote) {
-			if (src[i] == ')') {
-				in_quote = false;
-			}
-		} else {
-			if (src[i] == '(') {
-				in_quote = true;
-			} else if (src[i] == p_chr) {
-				return i;
-			}
-		}
-	}
-
-	return -1;
-}
-
 void PluralRules::_cache_plural_tests(const String &p_plural_rule, Ref<EQNode> &p_node) {
-	// Some examples of p_plural_rule passed in can have the form:
-	// "n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5" (Arabic)
-	// "n >= 2" (French) // When evaluating the last, especially careful with this one.
-	// "n != 1" (English)
-
-	String rule = p_plural_rule;
-	if (rule.begins_with("(") && rule.ends_with(")")) {
-		int bcount = 0;
-		for (int i = 1; i < rule.length() - 1 && bcount >= 0; i++) {
-			if (rule[i] == '(') {
-				bcount++;
-			} else if (rule[i] == ')') {
-				bcount--;
-			}
-		}
-		if (bcount == 0) {
-			rule = rule.substr(1, rule.length() - 2);
-		}
+	RdStringRange condition{}, when_true{}, when_false{};
+	bool ternary = rd_string_plural_parts(p_plural_rule.ptr(), p_plural_rule.length(), &condition, &when_true, &when_false);
+	p_node->regex = p_plural_rule.substr(condition.start, condition.length).strip_edges();
+	if (ternary) {
+		p_node->left.instantiate();
+		_cache_plural_tests(p_plural_rule.substr(when_true.start, when_true.length).strip_edges(), p_node->left);
+		p_node->right.instantiate();
+		_cache_plural_tests(p_plural_rule.substr(when_false.start, when_false.length).strip_edges(), p_node->right);
 	}
-
-	int first_ques_mark = _find_unquoted(rule, '?');
-	int first_colon = _find_unquoted(rule, ':');
-
-	if (first_ques_mark == -1) {
-		p_node->regex = rule.strip_edges();
-		return;
-	}
-
-	p_node->regex = rule.substr(0, first_ques_mark).strip_edges();
-
-	p_node->left.instantiate();
-	_cache_plural_tests(rule.substr(first_ques_mark + 1, first_colon - first_ques_mark - 1).strip_edges(), p_node->left);
-	p_node->right.instantiate();
-	_cache_plural_tests(rule.substr(first_colon + 1).strip_edges(), p_node->right);
 }
 
 int PluralRules::evaluate(int p_n) const {
