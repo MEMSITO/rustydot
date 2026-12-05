@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  string_name.cpp                                                       */
+/*  string_name_bindings.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,40 +30,34 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "string_name.h"
-
 #include "core/os/mutex.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
+#include "core/string/string_name.h"
+#include "core/string/string_rust.h"
 #include "core/templates/paged_allocator.h"
 
 const StringName StringName::EMPTY;
 
 struct StringName::Table {
-	constexpr static uint32_t TABLE_BITS = 16;
-	constexpr static uint32_t TABLE_LEN = 1 << TABLE_BITS;
-	constexpr static uint32_t TABLE_MASK = TABLE_LEN - 1;
-
-	static _Data *table[TABLE_LEN];
+	static RdNameTable *index;
+	static _Data *head;
+	template <typename T>
+	static _Data *intern(const T &p_name, uint32_t p_hash, bool p_static);
 	static BinaryMutex mutex;
 	static PagedAllocator<_Data> allocator;
 	static bool configured;
 };
 
-// Defined out-of-class instead of using static inline so the compiler can
-// place the table in the zero-fill region (.bss) instead of the initialized
-// data section (.data). Because the zero-fill region is allocated at runtime,
-// this shrinks the binary size on disk.
-StringName::_Data *StringName::Table::table[TABLE_LEN];
+RdNameTable *StringName::Table::index = nullptr;
+StringName::_Data *StringName::Table::head = nullptr;
 BinaryMutex StringName::Table::mutex;
 PagedAllocator<StringName::_Data> StringName::Table::allocator;
 bool StringName::Table::configured = false;
 
 void StringName::setup() {
 	ERR_FAIL_COND(Table::configured);
-	for (uint32_t i = 0; i < Table::TABLE_LEN; i++) {
-		Table::table[i] = nullptr;
-	}
+	Table::index = rd_name_table_new();
 	Table::configured = true;
 }
 
@@ -73,12 +67,8 @@ void StringName::cleanup() {
 #ifdef DEBUG_ENABLED
 	if (unlikely(debug_stringname)) {
 		Vector<_Data *> data;
-		for (uint32_t i = 0; i < Table::TABLE_LEN; i++) {
-			_Data *d = Table::table[i];
-			while (d) {
-				data.push_back(d);
-				d = d->next;
-			}
+		for (_Data *d = Table::head; d; d = d->next) {
+			data.push_back(d);
 		}
 
 		print_line("\nStringName reference ranking (from most to least referenced):\n");
@@ -101,24 +91,26 @@ void StringName::cleanup() {
 	}
 #endif
 	int lost_strings = 0;
-	for (uint32_t i = 0; i < Table::TABLE_LEN; i++) {
-		while (Table::table[i]) {
-			_Data *d = Table::table[i];
-			if (d->static_count.get() != d->refcount.get()) {
-				lost_strings++;
-
-				if (OS::get_singleton()->is_stdout_verbose()) {
-					print_line(vformat("Orphan StringName: %s (static: %d, total: %d)", d->name, d->static_count.get(), d->refcount.get()));
-				}
+	while (Table::head) {
+		_Data *d = Table::head;
+		if (d->static_count.get() != d->refcount.get()) {
+			lost_strings++;
+			if (OS::get_singleton()->is_stdout_verbose()) {
+				print_line(vformat("Orphan StringName: %s (static: %d, total: %d)", d->name, d->static_count.get(), d->refcount.get()));
 			}
-
-			Table::table[i] = Table::table[i]->next;
-			Table::allocator.free(d);
 		}
+		rd_name_remove(Table::index, d->hash, d);
+		Table::head = d->next;
+		if (Table::head) {
+			Table::head->prev = nullptr;
+		}
+		Table::allocator.free(d);
 	}
 	if (lost_strings) {
 		print_verbose(vformat("StringName: %d unclaimed string names at exit.", lost_strings));
 	}
+	rd_name_table_free(Table::index);
+	Table::index = nullptr;
 	Table::configured = false;
 }
 
@@ -136,11 +128,11 @@ void StringName::unref() {
 		if (CoreGlobals::leak_reporting_enabled && _data->static_count.get() > 0) {
 			ERR_PRINT("BUG: Unreferenced static string to 0: " + _data->name);
 		}
+		rd_name_remove(Table::index, _data->hash, _data);
 		if (_data->prev) {
 			_data->prev->next = _data->next;
 		} else {
-			const uint32_t idx = _data->hash & Table::TABLE_MASK;
-			Table::table[idx] = _data->next;
+			Table::head = _data->next;
 		}
 
 		if (_data->next) {
@@ -222,117 +214,59 @@ StringName::StringName(const StringName &p_name) {
 	}
 }
 
-StringName::StringName(const char *p_name, bool p_static) {
-	_data = nullptr;
-
-	ERR_FAIL_COND(!Table::configured);
-
-	if (!p_name || p_name[0] == 0) {
-		return; //empty, ignore
+template <typename T>
+StringName::_Data *StringName::Table::intern(const T &p_name, uint32_t p_hash, bool p_static) {
+	MutexLock lock(mutex);
+	_Data *entry;
+	if constexpr (std::is_same_v<T, String>) {
+		entry = static_cast<_Data *>(rd_name_find(index, p_hash, p_name.ptr(), p_name.length()));
+	} else {
+		entry = static_cast<_Data *>(rd_name_find_bytes(index, p_hash, p_name, strlen(p_name)));
 	}
-
-	const uint32_t hash = String::hash(p_name);
-	const uint32_t idx = hash & Table::TABLE_MASK;
-
-	MutexLock lock(Table::mutex);
-	_data = Table::table[idx];
-
-	while (_data) {
-		// compare hash first
-		if (_data->hash == hash && _data->name == p_name) {
-			break;
-		}
-		_data = _data->next;
-	}
-
-	if (_data && _data->refcount.ref()) {
-		// exists
+	if (entry && entry->refcount.ref()) {
 		if (p_static) {
-			_data->static_count.increment();
+			entry->static_count.increment();
 		}
 #ifdef DEBUG_ENABLED
 		if (unlikely(debug_stringname)) {
-			_data->debug_references++;
+			entry->debug_references++;
 		}
 #endif
-		return;
+		return entry;
 	}
-
-	_data = Table::allocator.alloc();
-	_data->name = p_name;
-	_data->refcount.init();
-	_data->static_count.set(p_static ? 1 : 0);
-	_data->hash = hash;
-	_data->next = Table::table[idx];
-	_data->prev = nullptr;
-
+	entry = allocator.alloc();
+	entry->name = p_name;
+	entry->refcount.init();
+	entry->static_count.set(p_static ? 1 : 0);
+	entry->hash = p_hash;
 #ifdef DEBUG_ENABLED
 	if (unlikely(debug_stringname)) {
-		// Keep in memory, force static.
-		_data->refcount.ref();
-		_data->static_count.increment();
+		entry->refcount.ref();
+		entry->static_count.increment();
 	}
 #endif
-	if (Table::table[idx]) {
-		Table::table[idx]->prev = _data;
+	entry->next = head;
+	entry->prev = nullptr;
+	if (head) {
+		head->prev = entry;
 	}
-	Table::table[idx] = _data;
+	head = entry;
+	rd_name_insert(index, p_hash, entry, entry->name.ptr(), entry->name.length());
+	return entry;
+}
+
+StringName::StringName(const char *p_name, bool p_static) {
+	ERR_FAIL_COND(!Table::configured);
+	if (p_name && *p_name) {
+		_data = Table::intern(p_name, String::hash(p_name), p_static);
+	}
 }
 
 StringName::StringName(const String &p_name, bool p_static) {
-	_data = nullptr;
-
 	ERR_FAIL_COND(!Table::configured);
-
-	if (p_name.is_empty()) {
-		return;
+	if (!p_name.is_empty()) {
+		_data = Table::intern(p_name, p_name.hash(), p_static);
 	}
-
-	const uint32_t hash = p_name.hash();
-	const uint32_t idx = hash & Table::TABLE_MASK;
-
-	MutexLock lock(Table::mutex);
-	_data = Table::table[idx];
-
-	while (_data) {
-		if (_data->hash == hash && _data->name == p_name) {
-			break;
-		}
-		_data = _data->next;
-	}
-
-	if (_data && _data->refcount.ref()) {
-		// exists
-		if (p_static) {
-			_data->static_count.increment();
-		}
-#ifdef DEBUG_ENABLED
-		if (unlikely(debug_stringname)) {
-			_data->debug_references++;
-		}
-#endif
-		return;
-	}
-
-	_data = Table::allocator.alloc();
-	_data->name = p_name;
-	_data->refcount.init();
-	_data->static_count.set(p_static ? 1 : 0);
-	_data->hash = hash;
-	_data->next = Table::table[idx];
-	_data->prev = nullptr;
-#ifdef DEBUG_ENABLED
-	if (unlikely(debug_stringname)) {
-		// Keep in memory, force static.
-		_data->refcount.ref();
-		_data->static_count.increment();
-	}
-#endif
-
-	if (Table::table[idx]) {
-		Table::table[idx]->prev = _data;
-	}
-	Table::table[idx] = _data;
 }
 
 bool operator==(const String &p_name, const StringName &p_string_name) {

@@ -112,3 +112,5 @@ pub mod bvh;
 mod os;
 #[path = "../../../input/rust/mod.rs"]
 mod input;
+#[path = "../../../string/rust/mod.rs"]
+mod string;

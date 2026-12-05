@@ -283,7 +283,7 @@ def generate_scu_files(max_includes_per_scu):
     process_folder(["core/object"])
     process_folder(["core/os/bridge"])
     process_folder(["core/profiling"])
-    process_folder(["core/string"])
+    process_folder(["core/string/bridge"])
     process_folder(["core/templates"])
     process_folder(["core/variant"], ["variant_utility"])
 

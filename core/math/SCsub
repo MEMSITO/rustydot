@@ -111,7 +111,7 @@ if combined_accesskit:
 
 
 def build_rust_math(target, source, env):
-    print(f"Building Rust math, OS and input ({triple}, {config['precision']}, {profile})")
+    print(f"Building Rust math, OS, input and string ({triple}, {config['precision']}, {profile})")
     try:
         if process_env.get("GITHUB_ACTIONS") == "true" and not threaded_web:
             # Cross-target std is not preinstalled on every runner.
@@ -127,7 +127,7 @@ def build_rust_math(target, source, env):
 
 
 rust_sources = rust_build.rust_dependencies(rust_dir)
-for subsystem in ("os", "input"):
+for subsystem in ("os", "input", "string"):
     rust_sources += [str(path) for path in sorted((math_dir.parent / subsystem / "rust").rglob("*.rs"))]
 rust_sources += [str(math_dir / "SCsub"), str(math_dir / "rust_build.py"), str(math_dir / "rust_accesskit.py")]
 if combined_accesskit:

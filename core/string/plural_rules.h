@@ -58,7 +58,6 @@ class PluralRules : public Object {
 	Ref<EQNode> equi_tests;
 	Ref<Expression> expr;
 
-	int _find_unquoted(const String &p_src, char32_t p_chr) const;
 	int _eq_test(const Array &p_input_val, const Ref<EQNode> &p_node, const Variant &p_result) const;
 	void _cache_plural_tests(const String &p_plural_rule, Ref<EQNode> &p_node);
 

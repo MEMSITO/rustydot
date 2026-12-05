@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  node_path.cpp                                                         */
+/*  node_path_bindings.cpp                                                */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,8 +30,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "node_path.h"
-
+#include "core/string/node_path.h"
+#include "core/string/string_rust.h"
 #include "core/variant/variant.h"
 
 void NodePath::_update_hash_cache() const {
@@ -419,83 +419,18 @@ NodePath::NodePath(const NodePath &p_path) {
 }
 
 NodePath::NodePath(const String &p_path) {
-	if (p_path.length() == 0) {
-		return;
-	}
-
-	String path = p_path;
-	Vector<StringName> subpath;
-
-	bool absolute = (path[0] == '/');
-	bool last_is_slash = true;
-	int slices = 0;
-	int subpath_pos = path.find_char(':');
-
-	if (subpath_pos != -1) {
-		int from = subpath_pos + 1;
-
-		for (int i = from; i <= path.length(); i++) {
-			if (path[i] == ':' || path[i] == 0) {
-				String str = path.substr(from, i - from);
-				if (str.is_empty()) {
-					if (path[i] == 0) {
-						continue; // Allow end-of-path :
-					}
-
-					ERR_FAIL_MSG(vformat("Invalid NodePath '%s'.", p_path));
-				}
-				subpath.push_back(str);
-
-				from = i + 1;
-			}
-		}
-
-		path = path.substr(0, subpath_pos);
-	}
-
-	for (int i = (int)absolute; i < path.length(); i++) {
-		if (path[i] == '/') {
-			last_is_slash = true;
-		} else {
-			if (last_is_slash) {
-				slices++;
-			}
-
-			last_is_slash = false;
-		}
-	}
-
-	if (slices == 0 && !absolute && !subpath.size()) {
-		return;
-	}
-
-	data = memnew(Data);
-	data->refcount.init();
-	data->absolute = absolute;
-	data->subpath = subpath;
-	data->hash_cache_valid = false;
-
-	if (slices == 0) {
-		return;
-	}
-	data->path.resize(slices);
-	last_is_slash = true;
-	int from = (int)absolute;
-	int slice = 0;
-
-	for (int i = (int)absolute; i < path.length() + 1; i++) {
-		if (path[i] == '/' || path[i] == 0) {
-			if (!last_is_slash) {
-				String name = path.substr(from, i - from);
-				ERR_FAIL_INDEX(slice, data->path.size());
-				data->path.write[slice++] = name;
-			}
-			from = i + 1;
-			last_is_slash = true;
-		} else {
-			last_is_slash = false;
-		}
-	}
+	struct Parts {
+		const String &source;
+		Vector<StringName> names;
+		Vector<StringName> subnames;
+	} parts{ p_path, {}, {} };
+	auto add_part = [](void *p_context, int32_t p_start, int32_t p_len, bool p_subname) {
+		Parts &parsed = *static_cast<Parts *>(p_context);
+		(p_subname ? parsed.subnames : parsed.names).push_back(parsed.source.substr(p_start, p_len));
+	};
+	bool valid = rd_node_path_parse(p_path.ptr(), p_path.length(), add_part, &parts);
+	ERR_FAIL_COND_MSG(!valid, vformat("Invalid NodePath '%s'.", p_path));
+	*this = NodePath(parts.names, parts.subnames, p_path.begins_with("/"));
 }
 
 NodePath::~NodePath() {

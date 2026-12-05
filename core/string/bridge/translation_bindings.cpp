@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  translation.cpp                                                       */
+/*  translation_bindings.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,11 +30,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "translation.h"
-
 #include "core/object/class_db.h"
 #include "core/os/thread.h"
 #include "core/string/plural_rules.h"
+#include "core/string/translation.h"
 #include "core/string/translation_server.h"
 
 void _check_for_incompatibility(const String &p_msgctxt, const String &p_msgid) {

@@ -34,6 +34,7 @@
 
 TEST_FORCE_LINK(test_string)
 
+#include "core/string/string_builder.h"
 #include "core/string/ustring.h"
 
 namespace TestString {
@@ -83,6 +84,14 @@ TEST_CASE("[String] Assign from char32_t string (operator=)") {
 TEST_CASE("[String] Assign from char32_t string (copycon)") {
 	String s(U"Wool");
 	CHECK(u32scmp(s.get_data(), U"Wool") == 0);
+}
+
+TEST_CASE("[String] Append from the same UTF-32 buffer") {
+	String s = U"abcdefghij";
+	s += s;
+	CHECK(s == U"abcdefghijabcdefghij");
+	CHECK(s.append_utf32(Span(s.ptr() + 2, 4)) == OK);
+	CHECK(s == U"abcdefghijabcdefghijcdef");
 }
 
 TEST_CASE("[String] UTF8") {
@@ -734,10 +743,28 @@ TEST_CASE("[String] String to float") {
 	ERR_PRINT_ON
 }
 
+TEST_CASE("[String] StringBuilder retains shared strings when copied") {
+	StringBuilder copy;
+	char borrowed[] = "ab";
+	{
+		StringBuilder builder;
+		String source = U"λ";
+		builder.append(source).append("").append(borrowed);
+		copy = builder;
+		source[0] = 'x';
+	}
+	borrowed[1] = 'c';
+	CHECK(copy.num_strings_appended() == 3);
+	CHECK(copy.get_string_length() == 3);
+	CHECK(copy.as_string() == U"λac");
+}
+
 TEST_CASE("[String] Slicing") {
 	String s = "Mars,Jupiter,Saturn,Uranus";
 	const char *slices[4] = { "Mars", "Jupiter", "Saturn", "Uranus" };
 	MULTICHECK_GET_SLICE(s, ",", slices);
+	CHECK(s.get_slice(";", 9) == s);
+	CHECK(s.get_slice(",", 9).is_empty());
 }
 
 TEST_CASE("[String] Begins with") {

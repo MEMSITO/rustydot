@@ -30,11 +30,14 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-// Standalone C ABI smoke test. Does not require the engine's C++ headers.
+// Standalone test of the C ABI. String calls use the declarations used by the engine.
+#include "../../../string/string_rust.h"
+
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #ifdef RUSTYDOT_ACCESSKIT_SMOKE
 #include <accesskit.h>
 #endif
@@ -150,7 +153,26 @@ static void test_plane_and_aabb() {
 	assert(equal_v3(expanded.size, { 3, 3, 4 }));
 }
 
+static void test_string_abi() {
+	assert(rd_string_hash32(nullptr, 0) == 5381);
+	assert(rd_string_lower(U'\u03a9') == U'\u03c9');
+	RdStringRange part{};
+	rd_string_slice(U"\u03b1::\u03b2", 4, U"::", 2, 1, &part);
+	assert(part.start == 3 && part.length == 1);
+
+	const RdStringPiece pieces[] = { { "a", 1, true }, { U"\u03b2", 1, false }, { nullptr, 0, false } };
+	std::u32string result;
+	auto allocate = [](void *p_context, size_t p_length) {
+		auto &value = *static_cast<std::u32string *>(p_context);
+		value.resize(p_length);
+		return value.data();
+	};
+	rd_string_join(pieces, 3, U"/", 1, allocate, &result);
+	assert(result == U"a/\u03b2/");
+}
+
 int main() {
+	test_string_abi();
 #ifdef RUSTYDOT_ACCESSKIT_SMOKE
 	// Force the linker and executable to use the real AccessKit C API as well
 	// as the math API. Merely linking an unused archive would not test this.

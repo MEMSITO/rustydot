@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  translation_server.cpp                                                */
+/*  translation_server_bindings.cpp                                       */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "translation_server.h"
-#include "translation_server.compat.inc"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
@@ -40,6 +37,9 @@
 #include "core/os/main_loop.h"
 #include "core/os/os.h"
 #include "core/string/locales.h"
+#include "core/string/string_rust.h"
+#include "core/string/translation_server.compat.inc"
+#include "core/string/translation_server.h"
 #include "core/variant/typed_array.h"
 
 void TranslationServer::init_locale_info() {
@@ -268,14 +268,7 @@ String TranslationServer::format_number(const String &p_string, const String &p_
 	String res = p_string;
 	res = res.replace("e", nsd.exp_l);
 	res = res.replace("E", nsd.exp_u);
-	char32_t *data = res.ptrw();
-	for (int j = 0; j < res.length(); j++) {
-		if (data[j] >= 0x30 && data[j] <= 0x39) {
-			data[j] = nsd.digits[data[j] - 0x30];
-		} else if (data[j] == '.' || data[j] == ',') {
-			data[j] = nsd.digits[10];
-		}
-	}
+	rd_string_localize_digits(res.ptrw(), res.length(), nsd.digits, false);
 	return res;
 }
 
@@ -291,18 +284,7 @@ String TranslationServer::parse_number(const String &p_string, const String &p_l
 	String res = p_string;
 	res = res.replace(nsd.exp_l, "e");
 	res = res.replace(nsd.exp_u, "E");
-	char32_t *data = res.ptrw();
-	for (int j = 0; j < res.length(); j++) {
-		if (data[j] == nsd.digits[10]) {
-			data[j] = '.';
-		} else {
-			for (int k = 0; k < 10; k++) {
-				if (data[j] == nsd.digits[k]) {
-					data[j] = 0x30 + k;
-				}
-			}
-		}
-	}
+	rd_string_localize_digits(res.ptrw(), res.length(), nsd.digits, true);
 	return res;
 }
 
