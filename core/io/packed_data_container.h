@@ -64,7 +64,6 @@ class PackedDataContainer : public Resource {
 	friend class PackedDataContainerRef;
 	Variant _key_at_ofs(uint32_t p_ofs, const Variant &p_key, bool &r_err) const;
 	Variant _get_at_ofs(uint32_t p_ofs, const uint8_t *p_buf, bool &r_err) const;
-	uint32_t _type_at_ofs(uint32_t p_ofs) const;
 	int _size(uint32_t p_ofs) const;
 
 protected:

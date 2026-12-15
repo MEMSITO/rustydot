@@ -30,7 +30,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-// Standalone test of the C ABI. String calls use the declarations used by the engine.
+// Standalone test of the C ABI using the engine's string and IO declarations.
+#include "../../../io/io_rust.h"
 #include "../../../string/string_rust.h"
 
 #include <cassert>
@@ -171,7 +172,35 @@ static void test_string_abi() {
 	assert(result == U"a/\u03b2/");
 }
 
+static void test_io_abi() {
+	char32_t text[20]{};
+	const size_t len = rd_io_uid_encode(INT64_MAX, text);
+	assert(std::u32string(text, len) == U"uid://d4n4ub6itg400");
+	assert(rd_io_uid_decode(text, len) == INT64_MAX);
+	assert(rd_io_uid_decode(nullptr, 0) == -1);
+
+	uint8_t address[16]{};
+	assert(rd_io_ip_parse(U"::ffff:127.0.0.1", 16, address));
+	assert(address[10] == 255 && address[11] == 255 && address[12] == 127 && address[15] == 1);
+	char ip[40];
+	rd_io_ip_format(address, ip);
+	assert(std::string(ip) == "127.0.0.1");
+
+	const RdIoField fields[] = { { U"a,b", 3 }, { nullptr, 0 }, { U"\u03b2", 1 } };
+	std::u32string line;
+	auto emit = [](void *p_context, const char32_t *p_text, size_t p_size) {
+		static_cast<std::u32string *>(p_context)->assign(p_text, p_size);
+	};
+	rd_io_csv_encode(fields, 3, U',', emit, &line);
+	assert(line == U"\"a,b\",,\u03b2");
+
+	RdIoLayout layout{};
+	rd_io_image_layout(7, 5, 5, -1, false, &layout);
+	assert(layout.bytes == 168 && layout.width == 1 && layout.height == 1 && layout.levels == 2);
+}
+
 int main() {
+	test_io_abi();
 	test_string_abi();
 #ifdef RUSTYDOT_ACCESSKIT_SMOKE
 	// Force the linker and executable to use the real AccessKit C API as well

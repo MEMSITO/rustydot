@@ -44,8 +44,7 @@ class FileAccessCompressed : public FileAccess {
 	uint64_t write_buffer_size = 0;
 	uint64_t write_max = 0;
 	uint32_t block_size = 0;
-	mutable bool read_eof = false;
-	mutable bool at_end = false;
+	mutable Error read_error = OK;
 
 	struct ReadBlock {
 		uint32_t csize;
@@ -53,10 +52,7 @@ class FileAccessCompressed : public FileAccess {
 	};
 
 	mutable Vector<uint8_t> comp_buffer;
-	uint8_t *read_ptr = nullptr;
 	mutable uint32_t read_block = 0;
-	uint32_t read_block_count = 0;
-	mutable uint32_t read_block_size = 0;
 	mutable uint64_t read_pos = 0;
 	Vector<ReadBlock> read_blocks;
 	uint64_t read_total = 0;
@@ -65,6 +61,7 @@ class FileAccessCompressed : public FileAccess {
 	mutable Vector<uint8_t> buffer;
 	Ref<FileAccess> f;
 
+	const uint8_t *_load_block(uint32_t p_index, uint32_t p_length) const;
 	void _close();
 
 public:

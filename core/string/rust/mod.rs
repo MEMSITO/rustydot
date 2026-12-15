@@ -44,6 +44,9 @@ mod split;
 mod translation;
 mod words;
 
+// IO parsers share the engine's decimal conversion and end-pointer rules.
+pub(crate) use numeric::{integer, parse_float};
+
 // C++ may pass a null buffer for an empty String or Vector.
 // The caller owns the buffer for the duration of the FFI call.
 unsafe fn input<'a, T>(data: *const T, len: usize) -> &'a [T] {

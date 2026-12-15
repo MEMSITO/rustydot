@@ -91,7 +91,6 @@ class PListNode : public RefCounted {
 
 	static int _asn1_size_len(size_t p_size);
 	static void _store_asn1_size(PackedByteArray &p_stream, size_t p_size);
-	static uint8_t _get_len_octets(size_t p_size);
 
 	size_t _get_asn1_size() const;
 

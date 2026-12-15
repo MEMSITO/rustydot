@@ -195,7 +195,11 @@ pub unsafe extern "C" fn rd_string_parse_radix(
     value
 }
 
-fn integer<T: Copy + Into<u32>>(text: &[T], stop_at_dot: bool, overflow: &mut bool) -> i64 {
+pub(crate) fn integer<T: Copy + Into<u32>>(
+    text: &[T],
+    stop_at_dot: bool,
+    overflow: &mut bool,
+) -> i64 {
     *overflow = false;
     let mut value = 0;
     let mut negative = false;
@@ -276,7 +280,7 @@ pub unsafe extern "C" fn rd_string_scan_integer(
 
 // Match the engine's decimal conversion and end-pointer rules. Reading one
 // unit at a time lets tokenizers parse a short prefix of a large buffer.
-unsafe fn parse_float<T: Copy + Into<u32>>(
+pub(crate) unsafe fn parse_float<T: Copy + Into<u32>>(
     src: *const T,
     consumed: &mut usize,
     clamped: &mut bool,

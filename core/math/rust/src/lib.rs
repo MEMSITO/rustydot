@@ -114,3 +114,5 @@ mod os;
 mod input;
 #[path = "../../../string/rust/mod.rs"]
 mod string;
+#[path = "../../../io/rust/mod.rs"]
+mod io;

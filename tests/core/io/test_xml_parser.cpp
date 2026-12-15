@@ -218,6 +218,20 @@ TEST_CASE("[XMLParser] Premature endings") {
 	}
 }
 
+TEST_CASE("[XMLParser] A final byte can contain text or skipped whitespace") {
+	XMLParser parser;
+	REQUIRE_EQ(parser.open_buffer(String("<a/>x").to_utf8_buffer()), OK);
+	REQUIRE_EQ(parser.read(), OK);
+	REQUIRE_EQ(parser.read(), OK);
+	REQUIRE_EQ(parser.get_node_type(), XMLParser::NODE_TEXT);
+	CHECK_EQ(parser.get_node_data(), "x");
+	CHECK_EQ(parser.read(), ERR_FILE_EOF);
+
+	REQUIRE_EQ(parser.open_buffer(String("<a/>\r\n").to_utf8_buffer()), OK);
+	REQUIRE_EQ(parser.read(), OK);
+	CHECK_EQ(parser.read(), ERR_FILE_EOF);
+}
+
 TEST_CASE("[XMLParser] CDATA") {
 	const String input = "<a><![CDATA[my cdata content goes here]]></a>";
 	XMLParser parser;

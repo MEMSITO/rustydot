@@ -6,6 +6,7 @@ on:
       - 'core/os/**'
       - 'core/input/**'
       - 'core/string/**'
+      - 'core/io/**'
       - 'tests/core/**'
       - 'misc/scripts/install_accesskit.py'
       - 'misc/scripts/ucaps_fetch.py'
@@ -20,6 +21,7 @@ on:
       - 'core/os/**'
       - 'core/input/**'
       - 'core/string/**'
+      - 'core/io/**'
       - 'tests/core/**'
       - 'misc/scripts/install_accesskit.py'
       - 'misc/scripts/ucaps_fetch.py'
@@ -48,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
-      - name: Test and build Rust math, OS, input and string
+      - name: Test and build Rust math, OS, input, string and IO
         run: |
           args=()
           if [[ '${{ matrix.precision }}' == double ]]; then args+=(--features double_precision); fi

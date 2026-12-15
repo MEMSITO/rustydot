@@ -1,0 +1,1611 @@
+/**************************************************************************/
+/*  marshalls_bindings.cpp                                                */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             RUSTYDOT ENGINE                            */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2026-present Rustydot Engine contributors                */
+/*                                          (see RUSTYDOT_AUTHORS.md)     */
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#include "core/io/io_rust.h"
+#include "core/io/marshalls.h"
+#include "core/io/resource_loader.h"
+#include "core/object/class_db.h"
+#include "core/object/ref_counted.h"
+#include "core/object/script_language.h"
+#include "core/variant/container_type_validate.h"
+
+#include <climits>
+#include <cstdio>
+
+void EncodedObjectAsID::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_object_id", "id"), &EncodedObjectAsID::set_object_id);
+	ClassDB::bind_method(D_METHOD("get_object_id"), &EncodedObjectAsID::get_object_id);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "object_id"), "set_object_id", "get_object_id");
+}
+
+void EncodedObjectAsID::set_object_id(ObjectID p_id) {
+	id = p_id;
+}
+
+ObjectID EncodedObjectAsID::get_object_id() const {
+	return id;
+}
+
+// Byte 0: `Variant::Type`, byte 1: unused, bytes 2 and 3: additional data.
+#define HEADER_TYPE_MASK 0xFF
+
+// For `Variant::INT`, `Variant::FLOAT` and other math types.
+#define HEADER_DATA_FLAG_64 (1 << 16)
+
+// For `Variant::OBJECT`.
+#define HEADER_DATA_FLAG_OBJECT_AS_ID (1 << 16)
+
+// For `Variant::ARRAY`.
+// Occupies bits 16 and 17.
+#define HEADER_DATA_FIELD_TYPED_ARRAY_MASK (0b11 << 16)
+#define HEADER_DATA_FIELD_TYPED_ARRAY_SHIFT 16
+
+// For `Variant::DICTIONARY`.
+// Occupies bits 16 and 17.
+#define HEADER_DATA_FIELD_TYPED_DICTIONARY_KEY_MASK (0b11 << 16)
+#define HEADER_DATA_FIELD_TYPED_DICTIONARY_KEY_SHIFT 16
+// Occupies bits 18 and 19.
+#define HEADER_DATA_FIELD_TYPED_DICTIONARY_VALUE_MASK (0b11 << 18)
+#define HEADER_DATA_FIELD_TYPED_DICTIONARY_VALUE_SHIFT 18
+
+enum ContainerTypeKind {
+	CONTAINER_TYPE_KIND_NONE = 0b00,
+	CONTAINER_TYPE_KIND_BUILTIN = 0b01,
+	CONTAINER_TYPE_KIND_CLASS_NAME = 0b10,
+	CONTAINER_TYPE_KIND_SCRIPT = 0b11,
+};
+
+#define GET_CONTAINER_TYPE_KIND(m_header, m_field) \
+	((ContainerTypeKind)(((m_header) & HEADER_DATA_FIELD_##m_field##_MASK) >> HEADER_DATA_FIELD_##m_field##_SHIFT))
+
+static Error _decode_string(const uint8_t *&p_buffer, int &r_left, int *r_len, String &r_string) {
+	ERR_FAIL_COND_V(r_left < 4, ERR_INVALID_DATA);
+
+	int32_t strlen;
+	const int size = rd_io_packed_size(p_buffer, r_left, 1, 1, &strlen);
+	ERR_FAIL_COND_V(size < 0, ERR_FILE_EOF);
+	p_buffer += 4;
+
+	String str;
+	ERR_FAIL_COND_V(str.append_utf8((const char *)p_buffer, strlen) != OK, ERR_INVALID_DATA);
+	r_string = str;
+
+	p_buffer += size - 4;
+	r_left -= size;
+	if (r_len) {
+		*r_len += size;
+	}
+
+	return OK;
+}
+
+static Error _decode_container_type(const uint8_t *&p_buffer, int &r_left, int *r_len, bool p_allow_objects, ContainerTypeKind p_type_kind, ContainerType &r_type) {
+	switch (p_type_kind) {
+		case CONTAINER_TYPE_KIND_NONE: {
+			return OK;
+		} break;
+		case CONTAINER_TYPE_KIND_BUILTIN: {
+			ERR_FAIL_COND_V(r_left < 4, ERR_INVALID_DATA);
+
+			int32_t bt = decode_uint32(p_buffer);
+			p_buffer += 4;
+			r_left -= 4;
+			if (r_len) {
+				(*r_len) += 4;
+			}
+
+			ERR_FAIL_INDEX_V(bt, Variant::VARIANT_MAX, ERR_INVALID_DATA);
+			r_type.variant_type = (Variant::Type)bt;
+			if (!p_allow_objects && r_type.variant_type == Variant::OBJECT) {
+				r_type.class_name = EncodedObjectAsID::get_class_static();
+			}
+			return OK;
+		} break;
+		case CONTAINER_TYPE_KIND_CLASS_NAME: {
+			String str;
+			RETURN_IF_ERROR(_decode_string(p_buffer, r_left, r_len, str));
+
+			r_type.variant_type = Variant::OBJECT;
+			if (p_allow_objects) {
+				r_type.class_name = str;
+			} else {
+				r_type.class_name = EncodedObjectAsID::get_class_static();
+			}
+			return OK;
+		} break;
+		case CONTAINER_TYPE_KIND_SCRIPT: {
+			String path;
+			RETURN_IF_ERROR(_decode_string(p_buffer, r_left, r_len, path));
+
+			r_type.variant_type = Variant::OBJECT;
+			if (p_allow_objects) {
+				ERR_FAIL_COND_V_MSG(path.is_empty() || !path.begins_with("res://") || !ResourceLoader::exists(path, "Script"), ERR_INVALID_DATA, vformat("Invalid script path \"%s\".", path));
+				r_type.script = ResourceLoader::load(path, "Script");
+				ERR_FAIL_COND_V_MSG(r_type.script.is_null(), ERR_INVALID_DATA, vformat("Can't load script at path \"%s\".", path));
+				r_type.class_name = r_type.script->get_instance_base_type();
+			} else {
+				r_type.class_name = EncodedObjectAsID::get_class_static();
+			}
+			return OK;
+		} break;
+	}
+	ERR_FAIL_V_MSG(ERR_INVALID_DATA, "Invalid container type kind."); // Future proofing.
+}
+
+template <typename T, size_t Components>
+static Error _decode_packed(Variant &r_variant, const uint8_t *p_buffer, int p_len, int *r_len, size_t p_width) {
+	static_assert(Components == 1 || sizeof(T) == Components * (std::is_same_v<T, Color> ? sizeof(float) : sizeof(real_t)));
+	ERR_FAIL_COND_V(p_len < 4, ERR_INVALID_DATA);
+	int32_t count;
+	const int size = rd_io_packed_size(p_buffer, p_len, Components, p_width, &count);
+	ERR_FAIL_COND_V(size < 0, ERR_INVALID_DATA);
+	Vector<T> data;
+	RETURN_IF_ERROR(data.resize(count));
+	rd_io_unpack_scalars(p_buffer + 4, data.ptrw(), size_t(count) * Components, p_width, sizeof(T) / Components);
+	r_variant = data;
+	if (r_len) {
+		*r_len += size;
+	}
+	return OK;
+}
+
+template <typename T, size_t Components>
+static Error _encode_packed(const Variant &p_variant, uint8_t *p_buffer, int &r_len) {
+	const Vector<T> data = p_variant;
+	const int size = rd_io_packed_encode(data.ptr(), data.size(), Components, sizeof(T) / Components, p_buffer);
+	ERR_FAIL_COND_V(size < 0 || size > INT_MAX - r_len, ERR_OUT_OF_MEMORY);
+	r_len += size;
+	return OK;
+}
+
+Error decode_variant(Variant &r_variant, const uint8_t *p_buffer, int p_len, int *r_len, bool p_allow_objects, int p_depth) {
+	ERR_FAIL_COND_V_MSG(p_depth > Variant::MAX_RECURSION_DEPTH, ERR_OUT_OF_MEMORY, "Variant is too deep. Bailing.");
+	const uint8_t *buf = p_buffer;
+	int len = p_len;
+
+	ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+
+	uint32_t header = decode_uint32(buf);
+
+	ERR_FAIL_COND_V((header & HEADER_TYPE_MASK) >= Variant::VARIANT_MAX, ERR_INVALID_DATA);
+
+	buf += 4;
+	len -= 4;
+	if (r_len) {
+		*r_len = 4;
+	}
+
+	// NOTE: We cannot use `sizeof(real_t)` for decoding, in case a different size is encoded.
+	// Decoding math types always checks for the encoded size, while encoding always uses compilation setting.
+	// This does lead to some code duplication for decoding, but compatibility is the priority.
+	switch (header & HEADER_TYPE_MASK) {
+		case Variant::NIL: {
+			r_variant = Variant();
+		} break;
+		case Variant::BOOL: {
+			ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+			bool val = decode_uint32(buf);
+			r_variant = val;
+			if (r_len) {
+				(*r_len) += 4;
+			}
+		} break;
+		case Variant::INT: {
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V(len < 8, ERR_INVALID_DATA);
+				int64_t val = int64_t(decode_uint64(buf));
+				r_variant = val;
+				if (r_len) {
+					(*r_len) += 8;
+				}
+
+			} else {
+				ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+				int32_t val = int32_t(decode_uint32(buf));
+				r_variant = val;
+				if (r_len) {
+					(*r_len) += 4;
+				}
+			}
+
+		} break;
+		case Variant::FLOAT: {
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double), ERR_INVALID_DATA);
+				double val = decode_double(buf);
+				r_variant = val;
+				if (r_len) {
+					(*r_len) += sizeof(double);
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float), ERR_INVALID_DATA);
+				float val = decode_float(buf);
+				r_variant = val;
+				if (r_len) {
+					(*r_len) += sizeof(float);
+				}
+			}
+
+		} break;
+		case Variant::STRING: {
+			String str;
+			RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+			r_variant = str;
+
+		} break;
+
+		// Math types.
+		case Variant::VECTOR2: {
+			Vector2 val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 2, ERR_INVALID_DATA);
+				val.x = decode_double(&buf[0]);
+				val.y = decode_double(&buf[sizeof(double)]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 2;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 2, ERR_INVALID_DATA);
+				val.x = decode_float(&buf[0]);
+				val.y = decode_float(&buf[sizeof(float)]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 2;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::VECTOR2I: {
+			ERR_FAIL_COND_V(len < 4 * 2, ERR_INVALID_DATA);
+			Vector2i val;
+			val.x = decode_uint32(&buf[0]);
+			val.y = decode_uint32(&buf[4]);
+			r_variant = val;
+
+			if (r_len) {
+				(*r_len) += 4 * 2;
+			}
+
+		} break;
+		case Variant::RECT2: {
+			Rect2 val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 4, ERR_INVALID_DATA);
+				val.position.x = decode_double(&buf[0]);
+				val.position.y = decode_double(&buf[sizeof(double)]);
+				val.size.x = decode_double(&buf[sizeof(double) * 2]);
+				val.size.y = decode_double(&buf[sizeof(double) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 4;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 4, ERR_INVALID_DATA);
+				val.position.x = decode_float(&buf[0]);
+				val.position.y = decode_float(&buf[sizeof(float)]);
+				val.size.x = decode_float(&buf[sizeof(float) * 2]);
+				val.size.y = decode_float(&buf[sizeof(float) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 4;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::RECT2I: {
+			ERR_FAIL_COND_V(len < 4 * 4, ERR_INVALID_DATA);
+			Rect2i val;
+			val.position.x = decode_uint32(&buf[0]);
+			val.position.y = decode_uint32(&buf[4]);
+			val.size.x = decode_uint32(&buf[8]);
+			val.size.y = decode_uint32(&buf[12]);
+			r_variant = val;
+
+			if (r_len) {
+				(*r_len) += 4 * 4;
+			}
+
+		} break;
+		case Variant::VECTOR3: {
+			Vector3 val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 3, ERR_INVALID_DATA);
+				val.x = decode_double(&buf[0]);
+				val.y = decode_double(&buf[sizeof(double)]);
+				val.z = decode_double(&buf[sizeof(double) * 2]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 3;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 3, ERR_INVALID_DATA);
+				val.x = decode_float(&buf[0]);
+				val.y = decode_float(&buf[sizeof(float)]);
+				val.z = decode_float(&buf[sizeof(float) * 2]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 3;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::VECTOR3I: {
+			ERR_FAIL_COND_V(len < 4 * 3, ERR_INVALID_DATA);
+			Vector3i val;
+			val.x = decode_uint32(&buf[0]);
+			val.y = decode_uint32(&buf[4]);
+			val.z = decode_uint32(&buf[8]);
+			r_variant = val;
+
+			if (r_len) {
+				(*r_len) += 4 * 3;
+			}
+
+		} break;
+		case Variant::VECTOR4: {
+			Vector4 val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 4, ERR_INVALID_DATA);
+				val.x = decode_double(&buf[0]);
+				val.y = decode_double(&buf[sizeof(double)]);
+				val.z = decode_double(&buf[sizeof(double) * 2]);
+				val.w = decode_double(&buf[sizeof(double) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 4;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 4, ERR_INVALID_DATA);
+				val.x = decode_float(&buf[0]);
+				val.y = decode_float(&buf[sizeof(float)]);
+				val.z = decode_float(&buf[sizeof(float) * 2]);
+				val.w = decode_float(&buf[sizeof(float) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 4;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::VECTOR4I: {
+			ERR_FAIL_COND_V(len < 4 * 4, ERR_INVALID_DATA);
+			Vector4i val;
+			val.x = decode_uint32(&buf[0]);
+			val.y = decode_uint32(&buf[4]);
+			val.z = decode_uint32(&buf[8]);
+			val.w = decode_uint32(&buf[12]);
+			r_variant = val;
+
+			if (r_len) {
+				(*r_len) += 4 * 4;
+			}
+
+		} break;
+		case Variant::TRANSFORM2D: {
+			Transform2D val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 6, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 2; j++) {
+						val.columns[i][j] = decode_double(&buf[(i * 2 + j) * sizeof(double)]);
+					}
+				}
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 6;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 6, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 2; j++) {
+						val.columns[i][j] = decode_float(&buf[(i * 2 + j) * sizeof(float)]);
+					}
+				}
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 6;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::PLANE: {
+			Plane val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 4, ERR_INVALID_DATA);
+				val.normal.x = decode_double(&buf[0]);
+				val.normal.y = decode_double(&buf[sizeof(double)]);
+				val.normal.z = decode_double(&buf[sizeof(double) * 2]);
+				val.d = decode_double(&buf[sizeof(double) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 4;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 4, ERR_INVALID_DATA);
+				val.normal.x = decode_float(&buf[0]);
+				val.normal.y = decode_float(&buf[sizeof(float)]);
+				val.normal.z = decode_float(&buf[sizeof(float) * 2]);
+				val.d = decode_float(&buf[sizeof(float) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 4;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::QUATERNION: {
+			Quaternion val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 4, ERR_INVALID_DATA);
+				val.x = decode_double(&buf[0]);
+				val.y = decode_double(&buf[sizeof(double)]);
+				val.z = decode_double(&buf[sizeof(double) * 2]);
+				val.w = decode_double(&buf[sizeof(double) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 4;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 4, ERR_INVALID_DATA);
+				val.x = decode_float(&buf[0]);
+				val.y = decode_float(&buf[sizeof(float)]);
+				val.z = decode_float(&buf[sizeof(float) * 2]);
+				val.w = decode_float(&buf[sizeof(float) * 3]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 4;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::AABB: {
+			AABB val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 6, ERR_INVALID_DATA);
+				val.position.x = decode_double(&buf[0]);
+				val.position.y = decode_double(&buf[sizeof(double)]);
+				val.position.z = decode_double(&buf[sizeof(double) * 2]);
+				val.size.x = decode_double(&buf[sizeof(double) * 3]);
+				val.size.y = decode_double(&buf[sizeof(double) * 4]);
+				val.size.z = decode_double(&buf[sizeof(double) * 5]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 6;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 6, ERR_INVALID_DATA);
+				val.position.x = decode_float(&buf[0]);
+				val.position.y = decode_float(&buf[sizeof(float)]);
+				val.position.z = decode_float(&buf[sizeof(float) * 2]);
+				val.size.x = decode_float(&buf[sizeof(float) * 3]);
+				val.size.y = decode_float(&buf[sizeof(float) * 4]);
+				val.size.z = decode_float(&buf[sizeof(float) * 5]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 6;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::BASIS: {
+			Basis val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 9, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						val.rows[i][j] = decode_double(&buf[(i * 3 + j) * sizeof(double)]);
+					}
+				}
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 9;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 9, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						val.rows[i][j] = decode_float(&buf[(i * 3 + j) * sizeof(float)]);
+					}
+				}
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 9;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::TRANSFORM3D: {
+			Transform3D val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 12, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						val.basis.rows[i][j] = decode_double(&buf[(i * 3 + j) * sizeof(double)]);
+					}
+				}
+				val.origin[0] = decode_double(&buf[sizeof(double) * 9]);
+				val.origin[1] = decode_double(&buf[sizeof(double) * 10]);
+				val.origin[2] = decode_double(&buf[sizeof(double) * 11]);
+
+				if (r_len) {
+					(*r_len) += sizeof(double) * 12;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 12, ERR_INVALID_DATA);
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						val.basis.rows[i][j] = decode_float(&buf[(i * 3 + j) * sizeof(float)]);
+					}
+				}
+				val.origin[0] = decode_float(&buf[sizeof(float) * 9]);
+				val.origin[1] = decode_float(&buf[sizeof(float) * 10]);
+				val.origin[2] = decode_float(&buf[sizeof(float) * 11]);
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 12;
+				}
+			}
+			r_variant = val;
+
+		} break;
+		case Variant::PROJECTION: {
+			Projection val;
+			if (header & HEADER_DATA_FLAG_64) {
+				ERR_FAIL_COND_V((size_t)len < sizeof(double) * 16, ERR_INVALID_DATA);
+				for (int i = 0; i < 4; i++) {
+					for (int j = 0; j < 4; j++) {
+						val.columns[i][j] = decode_double(&buf[(i * 4 + j) * sizeof(double)]);
+					}
+				}
+				if (r_len) {
+					(*r_len) += sizeof(double) * 16;
+				}
+			} else {
+				ERR_FAIL_COND_V((size_t)len < sizeof(float) * 16, ERR_INVALID_DATA);
+				for (int i = 0; i < 4; i++) {
+					for (int j = 0; j < 4; j++) {
+						val.columns[i][j] = decode_float(&buf[(i * 4 + j) * sizeof(float)]);
+					}
+				}
+
+				if (r_len) {
+					(*r_len) += sizeof(float) * 16;
+				}
+			}
+			r_variant = val;
+
+		} break;
+
+		// Misc types.
+		case Variant::COLOR: {
+			ERR_FAIL_COND_V(len < 4 * 4, ERR_INVALID_DATA);
+			Color val;
+			val.r = decode_float(&buf[0]);
+			val.g = decode_float(&buf[4]);
+			val.b = decode_float(&buf[8]);
+			val.a = decode_float(&buf[12]);
+			r_variant = val;
+
+			if (r_len) {
+				(*r_len) += 4 * 4; // Colors should always be in single-precision.
+			}
+		} break;
+		case Variant::STRING_NAME: {
+			String str;
+			RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+			r_variant = StringName(str);
+
+		} break;
+
+		case Variant::NODE_PATH: {
+			ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+			int32_t strlen = decode_uint32(buf);
+
+			if (strlen & 0x80000000) {
+				// New format.
+				ERR_FAIL_COND_V(len < 12, ERR_INVALID_DATA);
+				Vector<StringName> names;
+				Vector<StringName> subnames;
+
+				uint32_t namecount = strlen &= 0x7FFFFFFF;
+				uint32_t subnamecount = decode_uint32(buf + 4);
+				uint32_t np_flags = decode_uint32(buf + 8);
+
+				len -= 12;
+				buf += 12;
+
+				if (np_flags & 2) { // Obsolete format with property separate from subpath.
+					subnamecount++;
+				}
+
+				uint32_t total = namecount + subnamecount;
+
+				if (r_len) {
+					(*r_len) += 12;
+				}
+
+				for (uint32_t i = 0; i < total; i++) {
+					String str;
+					RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+
+					if (i < namecount) {
+						names.push_back(str);
+					} else {
+						subnames.push_back(str);
+					}
+				}
+
+				r_variant = NodePath(names, subnames, np_flags & 1);
+
+			} else {
+				// Old format, just a string.
+				ERR_FAIL_V(ERR_INVALID_DATA);
+			}
+
+		} break;
+		case Variant::RID: {
+			ERR_FAIL_COND_V(len < 8, ERR_INVALID_DATA);
+			uint64_t id = decode_uint64(buf);
+			if (r_len) {
+				(*r_len) += 8;
+			}
+
+			r_variant = RID::from_uint64(id);
+		} break;
+		case Variant::OBJECT: {
+			if (header & HEADER_DATA_FLAG_OBJECT_AS_ID) {
+				// This _is_ allowed.
+				ERR_FAIL_COND_V(len < 8, ERR_INVALID_DATA);
+				ObjectID val = ObjectID(decode_uint64(buf));
+				if (r_len) {
+					(*r_len) += 8;
+				}
+
+				if (val.is_null()) {
+					r_variant = (Object *)nullptr;
+				} else {
+					Ref<EncodedObjectAsID> obj_as_id;
+					obj_as_id.instantiate();
+					obj_as_id->set_object_id(val);
+
+					r_variant = obj_as_id;
+				}
+			} else {
+				ERR_FAIL_COND_V(!p_allow_objects, ERR_UNAUTHORIZED);
+
+				String str;
+				RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+
+				if (str.is_empty()) {
+					r_variant = (Object *)nullptr;
+				} else {
+					ERR_FAIL_COND_V(!ClassDB::can_instantiate(str), ERR_INVALID_DATA);
+
+					Object *obj = ClassDB::instantiate(str);
+					ERR_FAIL_NULL_V(obj, ERR_UNAVAILABLE);
+
+					// Avoid premature free `RefCounted`. This must be done before properties are initialized,
+					// since script functions (setters, implicit initializer) may be called. See GH-68666.
+					Variant variant;
+					if (Object::cast_to<RefCounted>(obj)) {
+						Ref<RefCounted> ref = Ref<RefCounted>(Object::cast_to<RefCounted>(obj));
+						variant = ref;
+					} else {
+						variant = obj;
+					}
+
+					ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+					int32_t count = decode_uint32(buf);
+					buf += 4;
+					len -= 4;
+					if (r_len) {
+						(*r_len) += 4; // Size of count number.
+					}
+
+					for (int i = 0; i < count; i++) {
+						str = String();
+						RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+
+						Variant value;
+						int used;
+						RETURN_IF_ERROR(decode_variant(value, buf, len, &used, p_allow_objects, p_depth + 1));
+
+						buf += used;
+						len -= used;
+						if (r_len) {
+							(*r_len) += used;
+						}
+
+						if (str == "script" && value.get_type() != Variant::NIL) {
+							ERR_FAIL_COND_V_MSG(value.get_type() != Variant::STRING, ERR_INVALID_DATA, "Invalid value for \"script\" property, expected script path as String.");
+							String path = value;
+							ERR_FAIL_COND_V_MSG(path.is_empty() || !path.begins_with("res://") || !ResourceLoader::exists(path, "Script"), ERR_INVALID_DATA, vformat("Invalid script path \"%s\".", path));
+							Ref<Script> script = ResourceLoader::load(path, "Script");
+							ERR_FAIL_COND_V_MSG(script.is_null(), ERR_INVALID_DATA, vformat("Can't load script at path \"%s\".", path));
+							obj->set_script(script);
+						} else {
+							obj->set(str, value);
+						}
+					}
+
+					r_variant = variant;
+				}
+			}
+
+		} break;
+		case Variant::CALLABLE: {
+			r_variant = Callable();
+		} break;
+		case Variant::SIGNAL: {
+			String name;
+			RETURN_IF_ERROR(_decode_string(buf, len, r_len, name));
+
+			ERR_FAIL_COND_V(len < 8, ERR_INVALID_DATA);
+			ObjectID id = ObjectID(decode_uint64(buf));
+			if (r_len) {
+				(*r_len) += 8;
+			}
+
+			r_variant = Signal(id, StringName(name));
+		} break;
+		case Variant::DICTIONARY: {
+			ContainerType key_type;
+
+			{
+				ContainerTypeKind key_type_kind = GET_CONTAINER_TYPE_KIND(header, TYPED_DICTIONARY_KEY);
+				RETURN_IF_ERROR(_decode_container_type(buf, len, r_len, p_allow_objects, key_type_kind, key_type));
+			}
+
+			ContainerType value_type;
+
+			{
+				ContainerTypeKind value_type_kind = GET_CONTAINER_TYPE_KIND(header, TYPED_DICTIONARY_VALUE);
+				RETURN_IF_ERROR(_decode_container_type(buf, len, r_len, p_allow_objects, value_type_kind, value_type));
+			}
+
+			ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+
+			int32_t count = decode_uint32(buf);
+			//bool shared = count & 0x80000000;
+			count &= 0x7FFFFFFF;
+
+			buf += 4;
+			len -= 4;
+
+			if (r_len) {
+				(*r_len) += 4; // Size of count number.
+			}
+
+			Dictionary dict;
+			if (key_type.variant_type != Variant::NIL || value_type.variant_type != Variant::NIL) {
+				dict.set_typed(key_type, value_type);
+			}
+
+			for (int i = 0; i < count; i++) {
+				Variant key, value;
+
+				int used;
+				Error err = decode_variant(key, buf, len, &used, p_allow_objects, p_depth + 1);
+				ERR_FAIL_COND_V_MSG(err != OK, err, "Error when trying to decode Variant.");
+
+				buf += used;
+				len -= used;
+				if (r_len) {
+					(*r_len) += used;
+				}
+
+				err = decode_variant(value, buf, len, &used, p_allow_objects, p_depth + 1);
+				ERR_FAIL_COND_V_MSG(err != OK, err, "Error when trying to decode Variant.");
+
+				buf += used;
+				len -= used;
+				if (r_len) {
+					(*r_len) += used;
+				}
+
+				dict[key] = value;
+			}
+
+			r_variant = dict;
+
+		} break;
+		case Variant::ARRAY: {
+			ContainerType type;
+
+			{
+				ContainerTypeKind type_kind = GET_CONTAINER_TYPE_KIND(header, TYPED_ARRAY);
+				RETURN_IF_ERROR(_decode_container_type(buf, len, r_len, p_allow_objects, type_kind, type));
+			}
+
+			ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+
+			int32_t count = decode_uint32(buf);
+			//bool shared = count & 0x80000000;
+			count &= 0x7FFFFFFF;
+
+			buf += 4;
+			len -= 4;
+
+			if (r_len) {
+				(*r_len) += 4; // Size of count number.
+			}
+
+			Array array;
+			if (type.variant_type != Variant::NIL) {
+				array.set_typed(type);
+			}
+
+			for (int i = 0; i < count; i++) {
+				int used = 0;
+				Variant elem;
+				Error err = decode_variant(elem, buf, len, &used, p_allow_objects, p_depth + 1);
+				ERR_FAIL_COND_V_MSG(err != OK, err, "Error when trying to decode Variant.");
+				buf += used;
+				len -= used;
+				array.push_back(elem);
+				if (r_len) {
+					(*r_len) += used;
+				}
+			}
+
+			r_variant = array;
+
+		} break;
+
+		// Packed arrays.
+		case Variant::PACKED_BYTE_ARRAY:
+			return _decode_packed<uint8_t, 1>(r_variant, buf, len, r_len, sizeof(uint8_t));
+		case Variant::PACKED_INT32_ARRAY:
+			return _decode_packed<int32_t, 1>(r_variant, buf, len, r_len, sizeof(int32_t));
+		case Variant::PACKED_INT64_ARRAY:
+			return _decode_packed<int64_t, 1>(r_variant, buf, len, r_len, sizeof(int64_t));
+		case Variant::PACKED_FLOAT32_ARRAY:
+			return _decode_packed<float, 1>(r_variant, buf, len, r_len, sizeof(float));
+		case Variant::PACKED_FLOAT64_ARRAY:
+			return _decode_packed<double, 1>(r_variant, buf, len, r_len, sizeof(double));
+		case Variant::PACKED_STRING_ARRAY: {
+			ERR_FAIL_COND_V(len < 4, ERR_INVALID_DATA);
+			int32_t count = decode_uint32(buf);
+
+			Vector<String> strings;
+			buf += 4;
+			len -= 4;
+
+			if (r_len) {
+				(*r_len) += 4; // Size of count number.
+			}
+
+			for (int32_t i = 0; i < count; i++) {
+				String str;
+				RETURN_IF_ERROR(_decode_string(buf, len, r_len, str));
+
+				strings.push_back(str);
+			}
+
+			r_variant = strings;
+
+		} break;
+		case Variant::PACKED_VECTOR2_ARRAY:
+			return _decode_packed<Vector2, 2>(r_variant, buf, len, r_len, (header & HEADER_DATA_FLAG_64) ? 8 : 4);
+		case Variant::PACKED_VECTOR3_ARRAY:
+			return _decode_packed<Vector3, 3>(r_variant, buf, len, r_len, (header & HEADER_DATA_FLAG_64) ? 8 : 4);
+		case Variant::PACKED_COLOR_ARRAY:
+			return _decode_packed<Color, 4>(r_variant, buf, len, r_len, 4);
+		case Variant::PACKED_VECTOR4_ARRAY:
+			return _decode_packed<Vector4, 4>(r_variant, buf, len, r_len, (header & HEADER_DATA_FLAG_64) ? 8 : 4);
+		default: {
+			ERR_FAIL_V(ERR_BUG);
+		}
+	}
+
+	return OK;
+}
+
+static void _encode_string(const String &p_string, uint8_t *&p_buffer, int &r_len) {
+	CharString utf8 = p_string.utf8();
+
+	if (p_buffer) {
+		encode_uint32(utf8.length(), p_buffer);
+		p_buffer += 4;
+		memcpy(p_buffer, utf8.get_data(), utf8.length());
+		p_buffer += utf8.length();
+	}
+
+	r_len += 4 + utf8.length();
+	while (r_len % 4) {
+		r_len++; // Pad.
+		if (p_buffer) {
+			*(p_buffer++) = 0;
+		}
+	}
+}
+
+static void _encode_container_type_header(const ContainerType &p_type, uint32_t &r_header, uint32_t p_shift, bool p_full_objects) {
+	if (p_type.variant_type != Variant::NIL) {
+		if (p_type.script.is_valid()) {
+			r_header |= (p_full_objects ? CONTAINER_TYPE_KIND_SCRIPT : CONTAINER_TYPE_KIND_CLASS_NAME) << p_shift;
+		} else if (p_type.class_name != StringName()) {
+			r_header |= CONTAINER_TYPE_KIND_CLASS_NAME << p_shift;
+		} else {
+			// No need to check `p_full_objects` since `class_name` should be non-empty for `builtin_type == Variant::OBJECT`.
+			r_header |= CONTAINER_TYPE_KIND_BUILTIN << p_shift;
+		}
+	}
+}
+
+static Error _encode_container_type(const ContainerType &p_type, uint8_t *&p_buffer, int &r_len, bool p_full_objects) {
+	if (p_type.variant_type != Variant::NIL) {
+		if (p_type.script.is_valid()) {
+			if (p_full_objects) {
+				String path = p_type.script->get_path();
+				ERR_FAIL_COND_V_MSG(path.is_empty() || !path.begins_with("res://"), ERR_UNAVAILABLE, "Failed to encode a path to a custom script for a container type.");
+				_encode_string(path, p_buffer, r_len);
+			} else {
+				_encode_string(EncodedObjectAsID::get_class_static(), p_buffer, r_len);
+			}
+		} else if (p_type.class_name != StringName()) {
+			_encode_string(p_full_objects ? p_type.class_name : EncodedObjectAsID::get_class_static(), p_buffer, r_len);
+		} else {
+			// No need to check `p_full_objects` since `class_name` should be non-empty for `builtin_type == Variant::OBJECT`.
+			if (p_buffer) {
+				encode_uint32(p_type.variant_type, p_buffer);
+				p_buffer += 4;
+			}
+			r_len += 4;
+		}
+	}
+	return OK;
+}
+
+Error encode_variant(const Variant &p_variant, uint8_t *p_buffer, int &r_len, bool p_full_objects, int p_depth) {
+	ERR_FAIL_COND_V_MSG(p_depth > Variant::MAX_RECURSION_DEPTH, ERR_OUT_OF_MEMORY, "Potential infinite recursion detected. Bailing.");
+	uint8_t *buf = p_buffer;
+
+	r_len = 0;
+
+	uint32_t header = p_variant.get_type();
+
+	switch (p_variant.get_type()) {
+		case Variant::INT: {
+			int64_t val = p_variant;
+			if (val > (int64_t)INT_MAX || val < (int64_t)INT_MIN) {
+				header |= HEADER_DATA_FLAG_64;
+			}
+		} break;
+		case Variant::FLOAT: {
+			double d = p_variant;
+			float f = d;
+			if (double(f) != d) {
+				header |= HEADER_DATA_FLAG_64;
+			}
+		} break;
+		case Variant::OBJECT: {
+			// Test for potential wrong values sent by the debugger when it breaks.
+			Object *obj = p_variant.get_validated_object();
+			if (!obj) {
+				// Object is invalid, send a nullptr instead.
+				if (buf) {
+					encode_uint32(Variant::NIL, buf);
+				}
+				r_len += 4;
+				return OK;
+			}
+
+			if (!p_full_objects) {
+				header |= HEADER_DATA_FLAG_OBJECT_AS_ID;
+			}
+		} break;
+		case Variant::DICTIONARY: {
+			const Dictionary dict = p_variant;
+			_encode_container_type_header(dict.get_key_type(), header, HEADER_DATA_FIELD_TYPED_DICTIONARY_KEY_SHIFT, p_full_objects);
+			_encode_container_type_header(dict.get_value_type(), header, HEADER_DATA_FIELD_TYPED_DICTIONARY_VALUE_SHIFT, p_full_objects);
+		} break;
+		case Variant::ARRAY: {
+			const Array array = p_variant;
+			_encode_container_type_header(array.get_element_type(), header, HEADER_DATA_FIELD_TYPED_ARRAY_SHIFT, p_full_objects);
+		} break;
+#ifdef REAL_T_IS_DOUBLE
+		case Variant::VECTOR2:
+		case Variant::VECTOR3:
+		case Variant::VECTOR4:
+		case Variant::PACKED_VECTOR2_ARRAY:
+		case Variant::PACKED_VECTOR3_ARRAY:
+		case Variant::PACKED_VECTOR4_ARRAY:
+		case Variant::TRANSFORM2D:
+		case Variant::TRANSFORM3D:
+		case Variant::PROJECTION:
+		case Variant::QUATERNION:
+		case Variant::PLANE:
+		case Variant::BASIS:
+		case Variant::RECT2:
+		case Variant::AABB: {
+			header |= HEADER_DATA_FLAG_64;
+		} break;
+#endif // REAL_T_IS_DOUBLE
+		default: {
+			// Nothing to do at this stage.
+		} break;
+	}
+
+	if (buf) {
+		encode_uint32(header, buf);
+		buf += 4;
+	}
+	r_len += 4;
+
+	switch (p_variant.get_type()) {
+		case Variant::NIL: {
+			// Nothing to do.
+		} break;
+		case Variant::BOOL: {
+			if (buf) {
+				encode_uint32(p_variant.operator bool(), buf);
+			}
+
+			r_len += 4;
+
+		} break;
+		case Variant::INT: {
+			if (header & HEADER_DATA_FLAG_64) {
+				// 64 bits.
+				if (buf) {
+					encode_uint64(p_variant.operator uint64_t(), buf);
+				}
+
+				r_len += 8;
+			} else {
+				if (buf) {
+					encode_uint32(p_variant.operator uint32_t(), buf);
+				}
+
+				r_len += 4;
+			}
+		} break;
+		case Variant::FLOAT: {
+			if (header & HEADER_DATA_FLAG_64) {
+				if (buf) {
+					encode_double(p_variant.operator double(), buf);
+				}
+
+				r_len += 8;
+
+			} else {
+				if (buf) {
+					encode_float(p_variant.operator float(), buf);
+				}
+
+				r_len += 4;
+			}
+
+		} break;
+		case Variant::NODE_PATH: {
+			NodePath np = p_variant;
+			if (buf) {
+				encode_uint32(uint32_t(np.get_name_count()) | 0x80000000, buf); // For compatibility with the old format.
+				encode_uint32(np.get_subname_count(), buf + 4);
+				uint32_t np_flags = 0;
+				if (np.is_absolute()) {
+					np_flags |= 1;
+				}
+
+				encode_uint32(np_flags, buf + 8);
+
+				buf += 12;
+			}
+
+			r_len += 12;
+
+			int total = np.get_name_count() + np.get_subname_count();
+
+			for (int i = 0; i < total; i++) {
+				String str;
+
+				if (i < np.get_name_count()) {
+					str = np.get_name(i);
+				} else {
+					str = np.get_subname(i - np.get_name_count());
+				}
+
+				CharString utf8 = str.utf8();
+
+				int pad = 0;
+
+				if (utf8.length() % 4) {
+					pad = 4 - utf8.length() % 4;
+				}
+
+				if (buf) {
+					encode_uint32(utf8.length(), buf);
+					buf += 4;
+					memcpy(buf, utf8.get_data(), utf8.length());
+					buf += utf8.length();
+					memset(buf, 0, pad);
+					buf += pad;
+				}
+
+				r_len += 4 + utf8.length() + pad;
+			}
+
+		} break;
+		case Variant::STRING:
+		case Variant::STRING_NAME: {
+			_encode_string(p_variant, buf, r_len);
+
+		} break;
+
+		// Math types.
+		case Variant::VECTOR2: {
+			if (buf) {
+				Vector2 v2 = p_variant;
+				encode_real(v2.x, &buf[0]);
+				encode_real(v2.y, &buf[sizeof(real_t)]);
+			}
+
+			r_len += 2 * sizeof(real_t);
+
+		} break;
+		case Variant::VECTOR2I: {
+			if (buf) {
+				Vector2i v2 = p_variant;
+				encode_uint32(v2.x, &buf[0]);
+				encode_uint32(v2.y, &buf[4]);
+			}
+
+			r_len += 2 * 4;
+
+		} break;
+		case Variant::RECT2: {
+			if (buf) {
+				Rect2 r2 = p_variant;
+				encode_real(r2.position.x, &buf[0]);
+				encode_real(r2.position.y, &buf[sizeof(real_t)]);
+				encode_real(r2.size.x, &buf[sizeof(real_t) * 2]);
+				encode_real(r2.size.y, &buf[sizeof(real_t) * 3]);
+			}
+			r_len += 4 * sizeof(real_t);
+
+		} break;
+		case Variant::RECT2I: {
+			if (buf) {
+				Rect2i r2 = p_variant;
+				encode_uint32(r2.position.x, &buf[0]);
+				encode_uint32(r2.position.y, &buf[4]);
+				encode_uint32(r2.size.x, &buf[8]);
+				encode_uint32(r2.size.y, &buf[12]);
+			}
+			r_len += 4 * 4;
+
+		} break;
+		case Variant::VECTOR3: {
+			if (buf) {
+				Vector3 v3 = p_variant;
+				encode_real(v3.x, &buf[0]);
+				encode_real(v3.y, &buf[sizeof(real_t)]);
+				encode_real(v3.z, &buf[sizeof(real_t) * 2]);
+			}
+
+			r_len += 3 * sizeof(real_t);
+
+		} break;
+		case Variant::VECTOR3I: {
+			if (buf) {
+				Vector3i v3 = p_variant;
+				encode_uint32(v3.x, &buf[0]);
+				encode_uint32(v3.y, &buf[4]);
+				encode_uint32(v3.z, &buf[8]);
+			}
+
+			r_len += 3 * 4;
+
+		} break;
+		case Variant::TRANSFORM2D: {
+			if (buf) {
+				Transform2D val = p_variant;
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 2; j++) {
+						memcpy(&buf[(i * 2 + j) * sizeof(real_t)], &val.columns[i][j], sizeof(real_t));
+					}
+				}
+			}
+
+			r_len += 6 * sizeof(real_t);
+
+		} break;
+		case Variant::VECTOR4: {
+			if (buf) {
+				Vector4 v4 = p_variant;
+				encode_real(v4.x, &buf[0]);
+				encode_real(v4.y, &buf[sizeof(real_t)]);
+				encode_real(v4.z, &buf[sizeof(real_t) * 2]);
+				encode_real(v4.w, &buf[sizeof(real_t) * 3]);
+			}
+
+			r_len += 4 * sizeof(real_t);
+
+		} break;
+		case Variant::VECTOR4I: {
+			if (buf) {
+				Vector4i v4 = p_variant;
+				encode_uint32(v4.x, &buf[0]);
+				encode_uint32(v4.y, &buf[4]);
+				encode_uint32(v4.z, &buf[8]);
+				encode_uint32(v4.w, &buf[12]);
+			}
+
+			r_len += 4 * 4;
+
+		} break;
+		case Variant::PLANE: {
+			if (buf) {
+				Plane p = p_variant;
+				encode_real(p.normal.x, &buf[0]);
+				encode_real(p.normal.y, &buf[sizeof(real_t)]);
+				encode_real(p.normal.z, &buf[sizeof(real_t) * 2]);
+				encode_real(p.d, &buf[sizeof(real_t) * 3]);
+			}
+
+			r_len += 4 * sizeof(real_t);
+
+		} break;
+		case Variant::QUATERNION: {
+			if (buf) {
+				Quaternion q = p_variant;
+				encode_real(q.x, &buf[0]);
+				encode_real(q.y, &buf[sizeof(real_t)]);
+				encode_real(q.z, &buf[sizeof(real_t) * 2]);
+				encode_real(q.w, &buf[sizeof(real_t) * 3]);
+			}
+
+			r_len += 4 * sizeof(real_t);
+
+		} break;
+		case Variant::AABB: {
+			if (buf) {
+				AABB aabb = p_variant;
+				encode_real(aabb.position.x, &buf[0]);
+				encode_real(aabb.position.y, &buf[sizeof(real_t)]);
+				encode_real(aabb.position.z, &buf[sizeof(real_t) * 2]);
+				encode_real(aabb.size.x, &buf[sizeof(real_t) * 3]);
+				encode_real(aabb.size.y, &buf[sizeof(real_t) * 4]);
+				encode_real(aabb.size.z, &buf[sizeof(real_t) * 5]);
+			}
+
+			r_len += 6 * sizeof(real_t);
+
+		} break;
+		case Variant::BASIS: {
+			if (buf) {
+				Basis val = p_variant;
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						memcpy(&buf[(i * 3 + j) * sizeof(real_t)], &val.rows[i][j], sizeof(real_t));
+					}
+				}
+			}
+
+			r_len += 9 * sizeof(real_t);
+
+		} break;
+		case Variant::TRANSFORM3D: {
+			if (buf) {
+				Transform3D val = p_variant;
+				for (int i = 0; i < 3; i++) {
+					for (int j = 0; j < 3; j++) {
+						memcpy(&buf[(i * 3 + j) * sizeof(real_t)], &val.basis.rows[i][j], sizeof(real_t));
+					}
+				}
+
+				encode_real(val.origin.x, &buf[sizeof(real_t) * 9]);
+				encode_real(val.origin.y, &buf[sizeof(real_t) * 10]);
+				encode_real(val.origin.z, &buf[sizeof(real_t) * 11]);
+			}
+
+			r_len += 12 * sizeof(real_t);
+
+		} break;
+		case Variant::PROJECTION: {
+			if (buf) {
+				Projection val = p_variant;
+				for (int i = 0; i < 4; i++) {
+					for (int j = 0; j < 4; j++) {
+						memcpy(&buf[(i * 4 + j) * sizeof(real_t)], &val.columns[i][j], sizeof(real_t));
+					}
+				}
+			}
+
+			r_len += 16 * sizeof(real_t);
+
+		} break;
+
+		// Misc types.
+		case Variant::COLOR: {
+			if (buf) {
+				Color c = p_variant;
+				encode_float(c.r, &buf[0]);
+				encode_float(c.g, &buf[4]);
+				encode_float(c.b, &buf[8]);
+				encode_float(c.a, &buf[12]);
+			}
+
+			r_len += 4 * 4; // Colors should always be in single-precision.
+
+		} break;
+		case Variant::RID: {
+			RID rid = p_variant;
+
+			if (buf) {
+				encode_uint64(rid.get_id(), buf);
+			}
+			r_len += 8;
+		} break;
+		case Variant::OBJECT: {
+			if (p_full_objects) {
+				Object *obj = p_variant;
+				if (!obj) {
+					if (buf) {
+						encode_uint32(0, buf);
+					}
+					r_len += 4;
+
+				} else {
+					ERR_FAIL_COND_V(!ClassDB::can_instantiate(obj->get_class()), ERR_INVALID_PARAMETER);
+
+					_encode_string(obj->get_class(), buf, r_len);
+
+					List<PropertyInfo> props;
+					obj->get_property_list(&props);
+
+					int pc = 0;
+					for (const PropertyInfo &E : props) {
+						if (!(E.usage & PROPERTY_USAGE_STORAGE)) {
+							continue;
+						}
+						pc++;
+					}
+
+					if (buf) {
+						encode_uint32(pc, buf);
+						buf += 4;
+					}
+
+					r_len += 4;
+
+					for (const PropertyInfo &E : props) {
+						if (!(E.usage & PROPERTY_USAGE_STORAGE)) {
+							continue;
+						}
+
+						_encode_string(E.name, buf, r_len);
+
+						Variant value;
+
+						if (E.name == CoreStringName(script)) {
+							Ref<Script> script = obj->get_script();
+							if (script.is_valid()) {
+								String path = script->get_path();
+								ERR_FAIL_COND_V_MSG(path.is_empty() || !path.begins_with("res://"), ERR_UNAVAILABLE, "Failed to encode a path to a custom script.");
+								value = path;
+							}
+						} else {
+							value = obj->get(E.name);
+						}
+
+						int len;
+						Error err = encode_variant(value, buf, len, p_full_objects, p_depth + 1);
+						ERR_FAIL_COND_V(err, err);
+						ERR_FAIL_COND_V(len % 4, ERR_BUG);
+						r_len += len;
+						if (buf) {
+							buf += len;
+						}
+					}
+				}
+			} else {
+				if (buf) {
+					Object *obj = p_variant.get_validated_object();
+					ObjectID id;
+					if (obj) {
+						// If the object is already an encoded ID, use that instead.
+						Ref<EncodedObjectAsID> obj_as_id = Object::cast_to<EncodedObjectAsID>(obj);
+						id = obj_as_id.is_valid() ? obj_as_id->get_object_id() : obj->get_instance_id();
+					}
+
+					encode_uint64(id, buf);
+				}
+
+				r_len += 8;
+			}
+
+		} break;
+		case Variant::CALLABLE: {
+		} break;
+		case Variant::SIGNAL: {
+			Signal signal = p_variant;
+
+			_encode_string(signal.get_name(), buf, r_len);
+
+			if (buf) {
+				encode_uint64(signal.get_object_id(), buf);
+			}
+			r_len += 8;
+		} break;
+		case Variant::DICTIONARY: {
+			const Dictionary dict = p_variant;
+
+			{
+				RETURN_IF_ERROR(_encode_container_type(dict.get_key_type(), buf, r_len, p_full_objects));
+			}
+
+			{
+				RETURN_IF_ERROR(_encode_container_type(dict.get_value_type(), buf, r_len, p_full_objects));
+			}
+
+			if (buf) {
+				encode_uint32(uint32_t(dict.size()), buf);
+				buf += 4;
+			}
+			r_len += 4;
+
+			for (const KeyValue<Variant, Variant> &kv : dict) {
+				int len;
+				Error err = encode_variant(kv.key, buf, len, p_full_objects, p_depth + 1);
+				ERR_FAIL_COND_V(err, err);
+				ERR_FAIL_COND_V(len % 4, ERR_BUG);
+				r_len += len;
+				if (buf) {
+					buf += len;
+				}
+				err = encode_variant(kv.value, buf, len, p_full_objects, p_depth + 1);
+				ERR_FAIL_COND_V(err, err);
+				ERR_FAIL_COND_V(len % 4, ERR_BUG);
+				r_len += len;
+				if (buf) {
+					buf += len;
+				}
+			}
+
+		} break;
+		case Variant::ARRAY: {
+			const Array array = p_variant;
+
+			{
+				RETURN_IF_ERROR(_encode_container_type(array.get_element_type(), buf, r_len, p_full_objects));
+			}
+
+			if (buf) {
+				encode_uint32(uint32_t(array.size()), buf);
+				buf += 4;
+			}
+			r_len += 4;
+
+			for (const Variant &elem : array) {
+				int len;
+				Error err = encode_variant(elem, buf, len, p_full_objects, p_depth + 1);
+				ERR_FAIL_COND_V(err, err);
+				ERR_FAIL_COND_V(len % 4, ERR_BUG);
+				if (buf) {
+					buf += len;
+				}
+				r_len += len;
+			}
+
+		} break;
+
+		// Packed arrays.
+		case Variant::PACKED_BYTE_ARRAY:
+			return _encode_packed<uint8_t, 1>(p_variant, buf, r_len);
+		case Variant::PACKED_INT32_ARRAY:
+			return _encode_packed<int32_t, 1>(p_variant, buf, r_len);
+		case Variant::PACKED_INT64_ARRAY:
+			return _encode_packed<int64_t, 1>(p_variant, buf, r_len);
+		case Variant::PACKED_FLOAT32_ARRAY:
+			return _encode_packed<float, 1>(p_variant, buf, r_len);
+		case Variant::PACKED_FLOAT64_ARRAY:
+			return _encode_packed<double, 1>(p_variant, buf, r_len);
+		case Variant::PACKED_STRING_ARRAY: {
+			Vector<String> data = p_variant;
+			int len = data.size();
+
+			if (buf) {
+				encode_uint32(len, buf);
+				buf += 4;
+			}
+
+			r_len += 4;
+
+			for (int i = 0; i < len; i++) {
+				CharString utf8 = data.get(i).utf8();
+
+				if (buf) {
+					encode_uint32(utf8.length() + 1, buf);
+					buf += 4;
+					memcpy(buf, utf8.get_data(), utf8.length() + 1);
+					buf += utf8.length() + 1;
+				}
+
+				r_len += 4 + utf8.length() + 1;
+				while (r_len % 4) {
+					r_len++; // Pad.
+					if (buf) {
+						*(buf++) = 0;
+					}
+				}
+			}
+
+		} break;
+		case Variant::PACKED_VECTOR2_ARRAY:
+			return _encode_packed<Vector2, 2>(p_variant, buf, r_len);
+		case Variant::PACKED_VECTOR3_ARRAY:
+			return _encode_packed<Vector3, 3>(p_variant, buf, r_len);
+		case Variant::PACKED_COLOR_ARRAY:
+			return _encode_packed<Color, 4>(p_variant, buf, r_len);
+		case Variant::PACKED_VECTOR4_ARRAY:
+			return _encode_packed<Vector4, 4>(p_variant, buf, r_len);
+		default: {
+			ERR_FAIL_V(ERR_BUG);
+		}
+	}
+
+	return OK;
+}
+
+Vector<float> vector3_to_float32_array(const Vector3 *p_vecs, size_t p_count) {
+	// We always allocate a new array, and we don't `memcpy()`.
+	// We also don't consider returning a pointer to the passed vectors when `sizeof(real_t) == 4`.
+	// One reason is that we could decide to put a 4th component in `Vector3` for SIMD/mobile performance,
+	// which would cause trouble with these optimizations.
+	Vector<float> floats;
+	if (p_count == 0) {
+		return floats;
+	}
+	floats.resize(p_count * 3);
+	float *floats_w = floats.ptrw();
+	for (size_t i = 0; i < p_count; ++i) {
+		const Vector3 v = p_vecs[i];
+		floats_w[0] = v.x;
+		floats_w[1] = v.y;
+		floats_w[2] = v.z;
+		floats_w += 3;
+	}
+	return floats;
+}

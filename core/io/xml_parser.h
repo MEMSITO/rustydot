@@ -83,20 +83,7 @@ private:
 
 	Vector<Attribute> attributes;
 
-	bool _set_text(const char *p_start, const char *p_end);
-	void _parse_closing_xml_element();
-	void _ignore_definition();
-	bool _parse_cdata();
-	void _parse_comment();
-	void _parse_opening_xml_element();
-	void _parse_current_node();
-
-	_FORCE_INLINE_ void next_char() {
-		if (*P == '\n') {
-			current_line++;
-		}
-		P++;
-	}
+	bool _parse_current_node();
 
 	static void _bind_methods();
 

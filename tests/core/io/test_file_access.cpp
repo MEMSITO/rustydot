@@ -34,8 +34,11 @@
 
 TEST_FORCE_LINK(test_file_access)
 
+#include "core/io/compression.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_compressed.h"
+#include "core/io/file_access_memory.h"
 #include "tests/test_utils.h"
 
 namespace TestFileAccess {
@@ -249,6 +252,153 @@ TEST_CASE("[FileAccess] Get/Store floating point half precision values") {
 
 		reference.resize_initialized(4095);
 		CHECK(reference == partial_data);
+	}
+}
+
+TEST_CASE("[FileAccess] In-memory text retains the last byte without a newline") {
+	const Vector<uint8_t> text = String::utf8("first\r\nlast\xc3\xa9").to_utf8_buffer();
+	Ref<FileAccessMemory> file;
+	file.instantiate();
+	REQUIRE_EQ(file->open_custom(text.ptr(), text.size()), OK);
+	CHECK_EQ(file->get_line(), "first");
+	CHECK_EQ(file->get_line(), String::utf8("last\xc3\xa9"));
+	file->seek(0);
+	CHECK_EQ(file->get_token(), "first");
+	CHECK_EQ(file->get_token(), String::utf8("last\xc3\xa9"));
+}
+
+TEST_CASE("[FileAccess] Compressed reads across block boundaries") {
+	const String path = TestUtils::get_temp_path("compressed_blocks.bin");
+	Vector<uint8_t> bytes;
+	bytes.resize(2 * 4096 + 7);
+	for (int i = 0; i < bytes.size(); i++) {
+		bytes.write[i] = i % 251;
+	}
+
+	for (FileAccess::CompressionMode mode : { FileAccess::COMPRESSION_FASTLZ, FileAccess::COMPRESSION_DEFLATE, FileAccess::COMPRESSION_ZSTD, FileAccess::COMPRESSION_GZIP }) {
+		Ref<FileAccess> file = FileAccess::open_compressed(path, FileAccess::WRITE, mode);
+		REQUIRE(file.is_valid());
+		REQUIRE(file->store_buffer(bytes));
+		file->close();
+
+		file = FileAccess::open_compressed(path, FileAccess::READ);
+		REQUIRE(file.is_valid());
+		file->seek(4095);
+		CHECK(file->get_buffer(4098) == bytes.slice(4095, 8193));
+		CHECK_EQ(file->get_position(), 8193);
+		CHECK(file->get_buffer(6) == bytes.slice(8193));
+		CHECK_FALSE(file->eof_reached());
+		CHECK(file->get_buffer(1).is_empty());
+		CHECK(file->eof_reached());
+		file->seek(0);
+		CHECK_FALSE(file->eof_reached());
+		CHECK(file->get_buffer(bytes.size() + 1) == bytes);
+		CHECK(file->eof_reached());
+		file->close();
+
+		file = FileAccess::open_compressed(path, FileAccess::WRITE, mode);
+		REQUIRE(file.is_valid());
+		file->close();
+		file = FileAccess::open_compressed(path, FileAccess::READ);
+		REQUIRE(file.is_valid());
+		CHECK_EQ(file->get_length(), 0);
+		CHECK(file->get_buffer(1).is_empty());
+		CHECK(file->eof_reached());
+		file->close();
+	}
+	DirAccess::remove_file_or_error(path);
+}
+
+TEST_CASE("[FileAccess] Reject incomplete compressed block tables and payloads") {
+	// After the magic come the mode, block size, total length and two block sizes.
+	const uint8_t header[] = {
+		Compression::MODE_ZSTD,
+		0,
+		0,
+		0,
+		4,
+		0,
+		0,
+		0,
+		7,
+		0,
+		0,
+		0,
+		8,
+		0,
+		0,
+		0,
+		8,
+		0,
+		0,
+		0,
+	};
+	Ref<FileAccessMemory> source;
+	source.instantiate();
+	Ref<FileAccessCompressed> file;
+	file.instantiate();
+	for (size_t len : { sizeof(header) - 1, sizeof(header) }) {
+		REQUIRE_EQ(source->open_custom(header, len), OK);
+		ERR_PRINT_OFF;
+		const Error error = file->open_after_magic(source);
+		ERR_PRINT_ON;
+		CHECK_EQ(error, ERR_FILE_CORRUPT);
+		CHECK_FALSE(file->is_open());
+	}
+}
+
+TEST_CASE("[FileAccess] A damaged second block reports corruption and leaves the cursor unchanged") {
+	const String path = TestUtils::get_temp_path("broken_block.bin");
+	Vector<uint8_t> bytes;
+	bytes.resize(4097);
+	bytes.fill(42);
+	Ref<FileAccess> file = FileAccess::open_compressed(path, FileAccess::WRITE, FileAccess::COMPRESSION_ZSTD);
+	REQUIRE(file.is_valid());
+	REQUIRE(file->store_buffer(bytes));
+	file->close();
+
+	// Damage the second Zstd frame without changing the block table.
+	file = FileAccess::open(path, FileAccess::READ_WRITE);
+	REQUIRE(file.is_valid());
+	file->seek(16);
+	const uint32_t first_size = file->get_32();
+	file->seek(24 + first_size);
+	REQUIRE(file->store_32(0));
+	file->close();
+
+	file = FileAccess::open_compressed(path, FileAccess::READ);
+	REQUIRE(file.is_valid());
+	file->seek(4095);
+	ERR_PRINT_OFF;
+	const Vector<uint8_t> result = file->get_buffer(2);
+	ERR_PRINT_ON;
+	CHECK(result.is_empty());
+	CHECK_EQ(file->get_error(), ERR_FILE_CORRUPT);
+	CHECK_FALSE(file->eof_reached());
+	CHECK_EQ(file->get_position(), 4095);
+	file->seek(0);
+	CHECK_EQ(file->get_error(), OK);
+	CHECK_EQ(file->get_8(), 42);
+	file->close();
+	DirAccess::remove_file_or_error(path);
+}
+
+TEST_CASE("[Compression] Dynamic decompression enforces the output limit") {
+	Vector<uint8_t> bytes;
+	bytes.resize(Compression::gzip_chunk * 2);
+	bytes.fill(42);
+	for (Compression::Mode mode : { Compression::MODE_DEFLATE, Compression::MODE_GZIP }) {
+		Vector<uint8_t> compressed;
+		compressed.resize(Compression::get_max_compressed_buffer_size(bytes.size(), mode));
+		const int64_t size = Compression::compress(compressed.ptrw(), bytes.ptr(), bytes.size(), mode);
+		REQUIRE_GT(size, 1);
+		Vector<uint8_t> output;
+		CHECK_EQ(Compression::decompress_dynamic(&output, bytes.size(), compressed.ptr(), size, mode), 0);
+		CHECK(output == bytes);
+		CHECK_NE(Compression::decompress_dynamic(&output, bytes.size() - 1, compressed.ptr(), size, mode), 0);
+		CHECK(output.is_empty());
+		CHECK_NE(Compression::decompress_dynamic(&output, -1, compressed.ptr(), size - 1, mode), 0);
+		CHECK(output.is_empty());
 	}
 }
 

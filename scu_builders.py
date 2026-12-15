@@ -278,7 +278,7 @@ def generate_scu_files(max_includes_per_scu):
     process_folder(["core/error"])
     process_folder(["core/extension"])
     process_folder(["core/input/bridge"])
-    process_folder(["core/io"])
+    process_folder(["core/io/bridge"])
     process_folder(["core/math"])
     process_folder(["core/object"])
     process_folder(["core/os/bridge"])
