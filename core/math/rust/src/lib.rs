@@ -116,3 +116,7 @@ mod input;
 mod string;
 #[path = "../../../io/rust/mod.rs"]
 mod io;
+#[path = "../../../profiling/rust/mod.rs"]
+mod profiling;
+#[path = "../../../extension/rust/mod.rs"]
+mod extension;

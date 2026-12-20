@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  gdextension.cpp                                                       */
+/*  gdextension_bindings.cpp                                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,10 +30,10 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "gdextension.h"
-#include "gdextension.compat.inc"
-
 #include "core/config/project_settings.h"
+#include "core/extension/extension_rust.h"
+#include "core/extension/gdextension.compat.inc"
+#include "core/extension/gdextension.h"
 #include "core/extension/gdextension_library_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
@@ -788,14 +788,13 @@ void GDExtension::_register_main_loop_callbacks(GDExtensionClassLibraryPtr p_lib
 }
 
 void GDExtension::register_interface_function(const StringName &p_function_name, GDExtensionInterfaceFunctionPtr p_function_pointer) {
-	ERR_FAIL_COND_MSG(gdextension_interface_functions.has(p_function_name), vformat("Attempt to register interface function '%s', which appears to be already registered.", p_function_name));
-	gdextension_interface_functions.insert(p_function_name, p_function_pointer);
+	ERR_FAIL_COND_MSG(!godot_extension_register(p_function_name.get_data(), p_function_name.length(), p_function_pointer), vformat("Attempt to register interface function '%s', which appears to be already registered.", p_function_name));
 }
 
 GDExtensionInterfaceFunctionPtr GDExtension::get_interface_function(const StringName &p_function_name) {
-	GDExtensionInterfaceFunctionPtr *function = gdextension_interface_functions.getptr(p_function_name);
+	GDExtensionInterfaceFunctionPtr function = godot_extension_lookup(p_function_name.get_data(), p_function_name.length());
 	ERR_FAIL_NULL_V_MSG(function, nullptr, vformat("Attempt to get non-existent interface function: '%s'.", String(p_function_name)));
-	return *function;
+	return function;
 }
 
 Error GDExtension::open_library(const String &p_path, const Ref<GDExtensionLoader> &p_loader) {
@@ -845,9 +844,7 @@ GDExtension::InitializationLevel GDExtension::get_minimum_library_initialization
 
 void GDExtension::initialize_library(InitializationLevel p_level) {
 	ERR_FAIL_COND(!is_library_open());
-	ERR_FAIL_COND_MSG(p_level <= int32_t(level_initialized), vformat("Level '%d' must be higher than the current level '%d'", p_level, level_initialized));
-
-	level_initialized = int32_t(p_level);
+	ERR_FAIL_COND_MSG(!godot_extension_set_level(&level_initialized, p_level, true), vformat("Level '%d' must be higher than the current level '%d'", p_level, level_initialized));
 
 	ERR_FAIL_NULL(initialization.initialize);
 
@@ -855,9 +852,7 @@ void GDExtension::initialize_library(InitializationLevel p_level) {
 }
 void GDExtension::deinitialize_library(InitializationLevel p_level) {
 	ERR_FAIL_COND(!is_library_open());
-	ERR_FAIL_COND(p_level > int32_t(level_initialized));
-
-	level_initialized = int32_t(p_level) - 1;
+	ERR_FAIL_COND(!godot_extension_set_level(&level_initialized, p_level, false));
 
 	ERR_FAIL_NULL(initialization.deinitialize);
 
@@ -906,7 +901,7 @@ void GDExtension::initialize_gdextensions() {
 }
 
 void GDExtension::finalize_gdextensions() {
-	gdextension_interface_functions.clear();
+	godot_extension_clear();
 }
 
 #ifdef TOOLS_ENABLED

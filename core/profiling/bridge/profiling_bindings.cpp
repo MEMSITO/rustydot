@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  gdextension_function_loader.cpp                                       */
+/*  profiling_bindings.cpp                                                */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,47 +30,82 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "gdextension_function_loader.h"
+#include "core/profiling/profiling.h"
+#include "core/profiling/profiling_rust.h"
 
-#include "core/extension/gdextension.h"
-
-Error GDExtensionFunctionLoader::open_library(const String &p_path) {
-	ERR_FAIL_COND_V_MSG(!p_path.begins_with("libgodot://"), ERR_FILE_NOT_FOUND, "Function based GDExtensions should have a path starting with libgodot://");
-	ERR_FAIL_COND_V_MSG(!initialization_function, ERR_DOES_NOT_EXIST, "Initialization function is required for function based GDExtensions.");
-
-	library_path = p_path;
-
-	return OK;
+#if defined(GODOT_USE_TRACY)
+namespace tracy {
+static ProfilingName borrow_name(const StringName &p_name) {
+	return { p_name.get_data(), size_t(p_name.length()) };
 }
 
-Error GDExtensionFunctionLoader::initialize(GDExtensionInterfaceGetProcAddress p_get_proc_address, const Ref<GDExtension> &p_extension, GDExtensionInitialization *r_initialization) {
-	ERR_FAIL_COND_V_MSG(!initialization_function, ERR_DOES_NOT_EXIST, "Initialization function is required for function based GDExtensions.");
-	GDExtensionBool ret = initialization_function(p_get_proc_address, p_extension.ptr(), r_initialization);
+const SourceLocationData *intern_source_location(const void *p_function_ptr, const StringName &p_file, const StringName &p_function, const StringName &p_name, uint32_t p_line, bool p_is_script) {
+	static const SourceLocationData dummy = { "dummy", "dummy", "dummy", 0, 0 };
+	const void *location = godot_tracy_location(p_function_ptr, borrow_name(p_file), borrow_name(p_function), borrow_name(p_name), p_line, p_is_script,
+			[](const char *name, const char *method, const char *file, uint32_t line, uint32_t color) -> void * {
+				return new SourceLocationData{ name, method, file, line, color };
+			});
+	ERR_FAIL_NULL_V(location, &dummy);
+	return static_cast<const SourceLocationData *>(location);
+}
+} // namespace tracy
 
-	if (ret) {
-		return OK;
-	} else {
-		ERR_FAIL_V_MSG(FAILED, "GDExtension initialization function for '" + library_path + "' returned an error.");
+void godot_init_profiler() {
+	ERR_FAIL_COND(!godot_tracy_init());
+	FrameMark;
+}
+
+void godot_cleanup_profiler() {
+	const bool cleaned = godot_tracy_cleanup([](void *location) { delete static_cast<tracy::SourceLocationData *>(location); });
+	ERR_FAIL_COND(!cleaned);
+}
+
+#elif defined(GODOT_USE_PERFETTO)
+PERFETTO_TRACK_EVENT_STATIC_STORAGE();
+
+void godot_init_profiler() {
+	perfetto::TracingInitArgs args;
+
+	args.backends |= perfetto::kSystemBackend;
+
+	perfetto::Tracing::Initialize(args);
+	perfetto::TrackEvent::Register();
+}
+
+void godot_cleanup_profiler() {
+	// Stub
+}
+
+#elif defined(GODOT_USE_INSTRUMENTS)
+
+namespace apple::instruments {
+
+os_log_t LOG;
+os_log_t LOG_TRACING;
+
+} // namespace apple::instruments
+
+void godot_init_profiler() {
+	if (!godot_instruments_init()) {
+		return;
 	}
+	apple::instruments::LOG = os_log_create("org.rustydotengine.rustydot", OS_LOG_CATEGORY_POINTS_OF_INTEREST);
+#ifdef INSTRUMENTS_SAMPLE_CALLSTACKS
+	apple::instruments::LOG_TRACING = os_log_create("org.rustydotengine.rustydot", OS_LOG_CATEGORY_DYNAMIC_STACK_TRACING);
+#else
+	apple::instruments::LOG_TRACING = os_log_create("org.rustydotengine.rustydot", "tracing");
+#endif
 }
 
-void GDExtensionFunctionLoader::close_library() {
-	initialization_function = nullptr;
-	library_path.clear();
+void godot_cleanup_profiler() {
 }
 
-bool GDExtensionFunctionLoader::is_library_open() const {
-	return !library_path.is_empty();
+#else
+void godot_init_profiler() {
+	// Stub
 }
 
-bool GDExtensionFunctionLoader::has_library_changed() const {
-	return false;
+void godot_cleanup_profiler() {
+	// Stub
 }
-
-bool GDExtensionFunctionLoader::library_exists() const {
-	return true;
-}
-
-void GDExtensionFunctionLoader::set_initialization_function(GDExtensionInitializationFunction p_initialization_function) {
-	initialization_function = p_initialization_function;
-}
+#endif

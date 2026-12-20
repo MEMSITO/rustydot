@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  gdextension_manager.cpp                                               */
+/*  gdextension_manager_bindings.cpp                                      */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,11 +30,11 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "gdextension_manager.h"
-
 #include "core/config/engine.h"
+#include "core/extension/extension_rust.h"
 #include "core/extension/gdextension_function_loader.h"
 #include "core/extension/gdextension_library_loader.h"
+#include "core/extension/gdextension_manager.h"
 #include "core/extension/gdextension_special_compat_hashes.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -44,18 +44,11 @@
 #include "core/os/os.h"
 
 GDExtensionManager::LoadStatus GDExtensionManager::_load_extension_internal(const Ref<GDExtension> &p_extension, bool p_first_load) {
-	if (level >= 0) { // Already initialized up to some level.
-		int32_t minimum_level = 0;
-		if (!p_first_load) {
-			minimum_level = p_extension->get_minimum_library_initialization_level();
-			if (minimum_level < MIN(level, GDExtension::INITIALIZATION_LEVEL_SCENE)) {
-				return LOAD_STATUS_NEEDS_RESTART;
-			}
-		}
-		// Initialize up to current level.
-		for (int32_t i = minimum_level; i <= level; i++) {
-			p_extension->initialize_library(GDExtension::InitializationLevel(i));
-		}
+	const int32_t minimum = !p_first_load && level >= 0 ? int32_t(p_extension->get_minimum_library_initialization_level()) : 0;
+	if (!godot_extension_load_levels(level, minimum, GDExtension::INITIALIZATION_LEVEL_SCENE, p_first_load, p_extension.ptr(), [](void *ctx, int32_t i) {
+			static_cast<GDExtension *>(ctx)->initialize_library(GDExtension::InitializationLevel(i));
+		})) {
+		return LOAD_STATUS_NEEDS_RESTART;
 	}
 
 	for (const KeyValue<String, String> &kv : p_extension->class_icon_paths) {
@@ -95,12 +88,9 @@ GDExtensionManager::LoadStatus GDExtensionManager::_unload_extension_internal(co
 		}
 	}
 
-	if (level >= 0) { // Already initialized up to some level.
-		// Deinitialize down from current level.
-		for (int32_t i = level; i >= GDExtension::INITIALIZATION_LEVEL_CORE; i--) {
-			p_extension->deinitialize_library(GDExtension::InitializationLevel(i));
-		}
-	}
+	godot_extension_unload_levels(level, p_extension.ptr(), [](void *ctx, int32_t i) {
+		static_cast<GDExtension *>(ctx)->deinitialize_library(GDExtension::InitializationLevel(i));
+	});
 
 	for (const KeyValue<String, String> &kv : p_extension->class_icon_paths) {
 		gdextension_class_icon_paths.erase(kv.key);
@@ -177,44 +167,39 @@ GDExtensionManager::LoadStatus GDExtensionManager::reload_extension(const String
 	Ref<GDExtension> extension = gdextension_map[p_path];
 	ERR_FAIL_COND_V_MSG(!extension->is_reloadable(), LOAD_STATUS_FAILED, vformat("This GDExtension is not marked as 'reloadable' or doesn't support reloading: %s.", p_path));
 
-	LoadStatus status;
-
-	extension->prepare_reload();
-
-	// Unload library if it's open. It may not be open if the developer made a
-	// change that broke loading in a previous hot-reload attempt.
-	if (extension->is_library_open()) {
-		status = _unload_extension_internal(extension);
-		if (status != LOAD_STATUS_OK) {
-			// We need to clear these no matter what.
-			extension->clear_instance_bindings();
-			return status;
-		}
-
-		extension->clear_instance_bindings();
-		extension->close_library();
-	}
-
-	Error err = extension->open_library(p_path, extension->loader);
-	if (err != OK) {
-		if (err == ERR_SKIP) {
-			return LOAD_STATUS_NOT_LOADED;
-		}
-		return LOAD_STATUS_FAILED;
-	}
-
-	status = _load_extension_internal(extension, false);
-	if (status != LOAD_STATUS_OK) {
-		return status;
-	}
-
-	extension->finish_reload();
-
-	// Needs to come after reload is fully finished, so all objects using
-	// extension classes are in a consistent state.
-	_finish_load_extension(extension);
-
-	return LOAD_STATUS_OK;
+	struct Context {
+		GDExtensionManager *manager;
+		const String &path;
+		Ref<GDExtension> extension;
+	} context{ this, p_path, extension };
+	static const ExtensionReload callbacks = {
+		[](void *ctx) {
+			GDExtension *ext = static_cast<Context *>(ctx)->extension.ptr();
+			ext->prepare_reload();
+			return ext->is_library_open();
+		},
+		[](void *ctx) -> int32_t {
+			Context &data = *static_cast<Context *>(ctx);
+			return data.manager->_unload_extension_internal(data.extension);
+		},
+		[](void *ctx) { static_cast<Context *>(ctx)->extension->clear_instance_bindings(); },
+		[](void *ctx) { static_cast<Context *>(ctx)->extension->close_library(); },
+		[](void *ctx) -> int32_t {
+			Context &data = *static_cast<Context *>(ctx);
+			const Error err = data.extension->open_library(data.path, data.extension->loader);
+			return err == OK ? LOAD_STATUS_OK : (err == ERR_SKIP ? LOAD_STATUS_NOT_LOADED : LOAD_STATUS_FAILED);
+		},
+		[](void *ctx) -> int32_t {
+			Context &data = *static_cast<Context *>(ctx);
+			return data.manager->_load_extension_internal(data.extension, false);
+		},
+		[](void *ctx) { static_cast<Context *>(ctx)->extension->finish_reload(); },
+		[](void *ctx) {
+			Context &data = *static_cast<Context *>(ctx);
+			data.manager->_finish_load_extension(data.extension);
+		},
+	};
+	return LoadStatus(godot_extension_reload(&context, &callbacks));
 #endif
 }
 
@@ -372,70 +357,52 @@ void GDExtensionManager::reload_extensions() {
 }
 
 bool GDExtensionManager::ensure_extensions_loaded(const HashSet<String> &p_extensions) {
-	Vector<String> extensions_added;
-	Vector<String> extensions_removed;
-
-	for (const String &E : p_extensions) {
-		if (!is_extension_loaded(E)) {
-			extensions_added.push_back(E);
-		}
+	static_assert(LOAD_STATUS_OK == 0 && LOAD_STATUS_NEEDS_RESTART == 4);
+	struct Context {
+		GDExtensionManager *manager;
+		const HashSet<String> &extensions;
+		Vector<String> requested;
+		Vector<String> loaded;
+		String config_path;
+	} context{ this, p_extensions, {}, get_loaded_extensions(), GDExtension::get_extension_list_config_file() };
+	for (const String &path : p_extensions) {
+		context.requested.push_back(path);
 	}
 
-	Vector<String> loaded_extensions = get_loaded_extensions();
-	for (const String &loaded_extension : loaded_extensions) {
-		if (!p_extensions.has(loaded_extension)) {
-			// The extension may not have a .gdextension file.
-			const Ref<GDExtension> extension = GDExtensionManager::get_singleton()->get_extension(loaded_extension);
-			if (!extension->get_loader()->library_exists()) {
-				extensions_removed.push_back(loaded_extension);
+	static const ExtensionChanges callbacks = {
+		[](void *ctx, size_t i) {
+			const Context &data = *static_cast<Context *>(ctx);
+			return data.manager->is_extension_loaded(data.requested[i]);
+		},
+		[](void *ctx, size_t i) {
+			const Context &data = *static_cast<Context *>(ctx);
+			return data.extensions.has(data.loaded[i]);
+		},
+		[](void *ctx, size_t i) {
+			const Context &data = *static_cast<Context *>(ctx);
+			return data.manager->get_extension(data.loaded[i])->get_loader()->library_exists();
+		},
+		[](void *ctx) {
+			const Context &data = *static_cast<Context *>(ctx);
+			Ref<FileAccess> file = FileAccess::open(data.config_path, FileAccess::WRITE);
+			ERR_FAIL_COND(file.is_null());
+			for (const String &path : data.requested) {
+				file->store_line(path);
 			}
-		}
-	}
-
-	String extension_list_config_file = GDExtension::get_extension_list_config_file();
-	if (p_extensions.size()) {
-		if (extensions_added.size() || extensions_removed.size()) {
-			// Extensions were added or removed.
-			Ref<FileAccess> f = FileAccess::open(extension_list_config_file, FileAccess::WRITE);
-			for (const String &E : p_extensions) {
-				f->store_line(E);
+		},
+		[](void *ctx) {
+			const Context &data = *static_cast<Context *>(ctx);
+			if (!data.loaded.is_empty() || FileAccess::exists(data.config_path)) {
+				DirAccess::create(DirAccess::ACCESS_RESOURCES)->remove(data.config_path);
 			}
-		}
-	} else {
-		if (loaded_extensions.size() || FileAccess::exists(extension_list_config_file)) {
-			// Extensions were removed.
-			Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
-			da->remove(extension_list_config_file);
-		}
-	}
-
-	bool needs_restart = false;
-#ifdef TOOLS_ENABLED
+		},
+		[](void *ctx, bool load, size_t i) -> int32_t {
+			const Context &data = *static_cast<Context *>(ctx);
+			return load ? data.manager->load_extension(data.requested[i]) : data.manager->unload_extension(data.loaded[i]);
+		},
+	};
 	bool trigger_reload = false;
-#endif
-	for (const String &extension : extensions_added) {
-		GDExtensionManager::LoadStatus st = GDExtensionManager::get_singleton()->load_extension(extension);
-		if (st == GDExtensionManager::LOAD_STATUS_NEEDS_RESTART) {
-			needs_restart = true;
-		}
-#ifdef TOOLS_ENABLED
-		if (st == GDExtensionManager::LOAD_STATUS_OK) {
-			trigger_reload = true;
-		}
-#endif
-	}
-
-	for (const String &extension : extensions_removed) {
-		GDExtensionManager::LoadStatus st = GDExtensionManager::get_singleton()->unload_extension(extension);
-		if (st == GDExtensionManager::LOAD_STATUS_NEEDS_RESTART) {
-			needs_restart = true;
-		}
-#ifdef TOOLS_ENABLED
-		if (st == GDExtensionManager::LOAD_STATUS_OK) {
-			trigger_reload = true;
-		}
-#endif
-	}
+	const bool needs_restart = godot_extension_apply_changes(context.requested.size(), context.loaded.size(), &context, &callbacks, &trigger_reload);
 
 #ifdef TOOLS_ENABLED
 	if (trigger_reload) {

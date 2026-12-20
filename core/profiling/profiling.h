@@ -134,7 +134,8 @@ struct PerfettoGroupedEventEnder {
 	__godot_perfetto_zone_##m_group_name._end_now(); \
 	TRACE_EVENT_BEGIN("godot", m_zone_name);
 
-static thread_local HashSet<StringName> __tracing_system_call;
+#include "core/profiling/profiling_rust.h"
+#include "core/string/string_name.h"
 
 /**
  * Script tracing may cross function boundaries (tracing started in the caller script), so the logic below only triggers
@@ -147,13 +148,9 @@ struct PerfettoScriptTracer {
 	bool tracing;
 
 	PerfettoScriptTracer(const StringName &p_file, const StringName &p_function, const StringName &p_name, int p_line, bool p_system_call) : name(p_name), is_system_call(p_system_call) {
-		if (is_system_call || !__tracing_system_call.erase(name)) {
+		tracing = godot_perfetto_begin(name.data_unique_pointer(), is_system_call);
+		if (tracing) {
 			TRACE_EVENT_BEGIN("godot_scripting", perfetto::DynamicString(p_name.string().utf8().get_data()), "source file", p_file.string().utf8().get_data(), "line number", p_line);
-			tracing = true;
-		}
-
-		if (is_system_call) {
-			__tracing_system_call.insert(name);
 		}
 	}
 
@@ -166,7 +163,7 @@ struct PerfettoScriptTracer {
 	_FORCE_INLINE_ ~PerfettoScriptTracer() {
 		_end_now();
 		if (is_system_call) {
-			__tracing_system_call.erase(name);
+			godot_perfetto_end_system_call(name.data_unique_pointer());
 		}
 	}
 };

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  rustydot_instance.cpp                                                 */
+/*  rustydot_instance_bindings.cpp                                        */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "rustydot_instance.h"
-
 #include "core/extension/gdextension_manager.h"
+#include "core/extension/rustydot_instance.h"
 #include "core/object/class_db.h"
 #include "core/os/main_loop.h"
 #include "core/os/os.h"

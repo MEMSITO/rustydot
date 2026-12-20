@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  gdextension_library_loader.cpp                                        */
+/*  gdextension_library_loader_bindings.cpp                               */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,14 +30,27 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "gdextension_library_loader.h"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
+#include "core/extension/extension_rust.h"
 #include "core/extension/gdextension.h"
+#include "core/extension/gdextension_library_loader.h"
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
 #include "core/version.h"
+
+static bool match_tags(const Vector<String> &p_tags, const std::function<bool(String)> &p_has_feature, bool p_strip, int p_best = -1) {
+	struct Context {
+		const Vector<String> &tags;
+		const std::function<bool(String)> &has_feature;
+		bool strip;
+	} context{ p_tags, p_has_feature, p_strip };
+	return godot_extension_match_tags(p_tags.size(), MAX(0, p_best), p_best >= 0, &context, [](void *ctx, size_t index) {
+		const Context &data = *static_cast<Context *>(ctx);
+		const String &tag = data.tags[index];
+		return data.has_feature(data.strip ? tag.strip_edges() : tag);
+	});
+}
 
 Vector<SharedObject> GDExtensionLibraryLoader::find_extension_dependencies(const String &p_path, Ref<ConfigFile> p_config, std::function<bool(String)> p_has_feature) {
 	Vector<SharedObject> dependencies_shared_objects;
@@ -46,16 +59,7 @@ Vector<SharedObject> GDExtensionLibraryLoader::find_extension_dependencies(const
 
 		for (const String &dependency : config_dependencies) {
 			Vector<String> dependency_tags = dependency.split(".");
-			bool all_tags_met = true;
-			for (int i = 0; i < dependency_tags.size(); i++) {
-				String tag = dependency_tags[i].strip_edges();
-				if (!p_has_feature(tag)) {
-					all_tags_met = false;
-					break;
-				}
-			}
-
-			if (all_tags_met) {
+			if (match_tags(dependency_tags, p_has_feature, true)) {
 				Dictionary dependency_value = p_config->get_value("dependencies", dependency);
 				for (const Variant *key = dependency_value.next(nullptr); key; key = dependency_value.next(key)) {
 					String dependency_path = *key;
@@ -74,12 +78,7 @@ Vector<SharedObject> GDExtensionLibraryLoader::find_extension_dependencies(const
 }
 
 bool GDExtensionLibraryLoader::match_all_tags(PackedStringArray p_tags, std::function<bool(String)> p_has_feature) {
-	for (const String &tag : p_tags) {
-		if (!p_has_feature(tag)) {
-			return false;
-		}
-	}
-	return true;
+	return match_tags(p_tags, p_has_feature, false);
 }
 
 String GDExtensionLibraryLoader::find_extension_library(const String &p_path, Ref<ConfigFile> p_config, std::function<bool(String)> p_has_feature, PackedStringArray *r_tags) {
@@ -92,16 +91,7 @@ String GDExtensionLibraryLoader::find_extension_library(const String &p_path, Re
 		Vector<String> best_library_tags;
 		for (const String &E : libraries) {
 			Vector<String> tags = E.split(".");
-			bool all_tags_met = true;
-			for (int i = 0; i < tags.size(); i++) {
-				String tag = tags[i].strip_edges();
-				if (!p_has_feature(tag)) {
-					all_tags_met = false;
-					break;
-				}
-			}
-
-			if (all_tags_met && tags.size() > best_library_tags.size()) {
+			if (match_tags(tags, p_has_feature, true, best_library_tags.size())) {
 				best_library_path = p_config->get_value("libraries", E);
 				best_library_tags = tags;
 			}
@@ -157,17 +147,7 @@ String GDExtensionLibraryLoader::find_extension_library(const String &p_path, Re
 				tags_str = tags_str.trim_suffix(tags_str.get_extension());
 
 				Vector<String> tags = tags_str.split(".", false);
-				bool all_tags_met = true;
-				for (int i = 0; i < tags.size(); i++) {
-					String tag = tags[i].strip_edges();
-					if (!p_has_feature(tag)) {
-						all_tags_met = false;
-						break;
-					}
-				}
-
-				// If all tags are found in the feature list, and we found more tags than before, use this file.
-				if (all_tags_met && tags.size() > best_file_tags.size()) {
+				if (match_tags(tags, p_has_feature, true, best_file_tags.size())) {
 					best_file_tags = tags;
 					best_file = file_name;
 				}
@@ -296,24 +276,16 @@ Error GDExtensionLibraryLoader::parse_gdextension_file(const String &p_path) {
 	std::function<bool(String)> has_tag = [](const String &p_feature) {
 		return OS::get_singleton()->has_feature(p_feature);
 	};
-	if (include_tags.size()) {
-		bool matches = false;
-		for (const String &tag : include_tags) {
-			matches = match_all_tags(tag.split(".", false), has_tag);
-			if (matches) {
-				break;
-			}
-		}
-		if (!matches) {
-			return ERR_SKIP;
-		}
-	}
-	if (exclude_tags.size()) {
-		for (const String &tag : exclude_tags) {
-			if (match_all_tags(tag.split(".", false), has_tag)) {
-				return ERR_SKIP;
-			}
-		}
+	struct Filters {
+		const PackedStringArray &include;
+		const PackedStringArray &exclude;
+		const std::function<bool(String)> &has_tag;
+	} filters{ include_tags, exclude_tags, has_tag };
+	if (!godot_extension_allowed(include_tags.size(), exclude_tags.size(), &filters, [](void *ctx, bool include, size_t i) {
+			const Filters &data = *static_cast<Filters *>(ctx);
+			return match_all_tags((include ? data.include : data.exclude)[i].split(".", false), data.has_tag);
+		})) {
+		return ERR_SKIP;
 	}
 
 	if (!config->has_section_key("configuration", "entry_symbol")) {
@@ -323,39 +295,22 @@ Error GDExtensionLibraryLoader::parse_gdextension_file(const String &p_path) {
 
 	entry_symbol = config->get_value("configuration", "entry_symbol");
 
-	uint32_t compatibility_minimum[3] = { 0, 0, 0 };
-	if (config->has_section_key("configuration", "compatibility_minimum")) {
-		String compat_string = config->get_value("configuration", "compatibility_minimum");
-		Vector<int> parts = compat_string.split_ints(".");
-		for (int i = 0; i < parts.size(); i++) {
-			if (i >= 3) {
-				break;
-			}
-			if (parts[i] >= 0) {
-				compatibility_minimum[i] = parts[i];
-			}
-		}
-	} else {
+	if (!config->has_section_key("configuration", "compatibility_minimum")) {
 		ERR_PRINT(vformat("GDExtension configuration file must contain a \"configuration/compatibility_minimum\" key: '%s'.", p_path));
 		return ERR_INVALID_DATA;
 	}
 
-	if (compatibility_minimum[0] < 4 || (compatibility_minimum[0] == 4 && compatibility_minimum[1] == 0)) {
+	const uint32_t engine_version[3] = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
+	const String minimum = config->get_value("configuration", "compatibility_minimum");
+	const Vector<int> parts = minimum.split_ints(".");
+	uint32_t compatibility_minimum[3];
+	const int32_t result = godot_extension_version(parts.ptr(), parts.size(), false, engine_version, compatibility_minimum);
+	if (result < 0) {
 		ERR_PRINT(vformat("GDExtension's compatibility_minimum (%d.%d.%d) must be at least 4.1.0: %s", compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path));
 		return ERR_INVALID_DATA;
 	}
 
-	const uint32_t engine_version[3] = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
-	bool compatible = true;
-	// Check version lexicographically.
-	if (engine_version[0] != compatibility_minimum[0]) {
-		compatible = engine_version[0] > compatibility_minimum[0];
-	} else if (engine_version[1] != compatibility_minimum[1]) {
-		compatible = engine_version[1] > compatibility_minimum[1];
-	} else {
-		compatible = engine_version[2] >= compatibility_minimum[2];
-	}
-	if (!compatible) {
+	if (result > 0) {
 		ERR_PRINT(vformat("GDExtension only compatible with Godot version %d.%d.%d or later: %s, but your Godot version is %d.%d.%d",
 				compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path,
 				GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH));
@@ -364,28 +319,10 @@ Error GDExtensionLibraryLoader::parse_gdextension_file(const String &p_path) {
 
 	// Optionally check maximum compatibility.
 	if (config->has_section_key("configuration", "compatibility_maximum")) {
-		uint32_t compatibility_maximum[3] = { 0, 0, 0 };
-		String compat_string = config->get_value("configuration", "compatibility_maximum");
-		Vector<int> parts = compat_string.split_ints(".");
-		for (int i = 0; i < 3; i++) {
-			if (i < parts.size() && parts[i] >= 0) {
-				compatibility_maximum[i] = parts[i];
-			} else {
-				// If a version part is missing, set the maximum to an arbitrary high value.
-				compatibility_maximum[i] = 9999;
-			}
-		}
-
-		compatible = true;
-		if (engine_version[0] != compatibility_maximum[0]) {
-			compatible = engine_version[0] < compatibility_maximum[0];
-		} else if (engine_version[1] != compatibility_maximum[1]) {
-			compatible = engine_version[1] < compatibility_maximum[1];
-		} else {
-			compatible = engine_version[2] <= compatibility_maximum[2];
-		}
-
-		if (!compatible) {
+		uint32_t compatibility_maximum[3];
+		const String compat_string = config->get_value("configuration", "compatibility_maximum");
+		const Vector<int> maximum_parts = compat_string.split_ints(".");
+		if (godot_extension_version(maximum_parts.ptr(), maximum_parts.size(), true, engine_version, compatibility_maximum) != 0) {
 			ERR_PRINT(vformat("GDExtension only compatible with Godot version %s or earlier: %s, but your Godot version is %d.%d.%d",
 					compat_string, p_path, GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH));
 			return ERR_INVALID_DATA;

@@ -37,7 +37,7 @@ mod csv;
 mod http;
 mod image;
 mod ip_address;
-mod json;
+pub(crate) mod json;
 mod marshalls;
 mod packed_data;
 mod packet;

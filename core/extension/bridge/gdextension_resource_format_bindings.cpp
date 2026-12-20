@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  gdextension_resource_format.cpp                                       */
+/*  gdextension_resource_format_bindings.cpp                              */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             RUSTYDOT ENGINE                            */
@@ -30,9 +30,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "gdextension_resource_format.h"
-
 #include "core/extension/gdextension_manager.h"
+#include "core/extension/gdextension_resource_format.h"
 #include "core/object/class_db.h"
 
 Ref<Resource> GDExtensionResourceLoader::load(const String &p_path, const String &p_original_path, Error *r_error, bool p_use_sub_threads, float *r_progress, CacheMode p_cache_mode) {

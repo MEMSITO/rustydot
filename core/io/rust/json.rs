@@ -35,7 +35,7 @@ use std::ffi::c_void;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Event {
+pub(crate) enum Event {
     Null,
     Bool,
     Number,
@@ -370,4 +370,20 @@ fn structured_values() {
         assert!(check(bad).is_err(), "{bad}");
     }
     assert_eq!(check("[[[[0]]]]").unwrap_err(), DEPTH_ERROR);
+}
+
+pub(crate) fn parse_events(
+    text: &str,
+    limit: usize,
+    emit: impl FnMut(Event, &[u32], f64),
+) -> Result<()> {
+    let text = text.chars().map(u32::from).chain([0]).collect::<Vec<_>>();
+    Parser {
+        text: &text,
+        pos: 0,
+        line: 0,
+        string: Vec::new(),
+        emit,
+    }
+    .parse(limit)
 }

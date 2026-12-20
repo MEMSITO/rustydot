@@ -8,7 +8,7 @@ import profiling_builders
 
 Import("env")
 
-env.add_source_files(env.core_sources, "*.cpp")
+env.add_source_files(env.core_sources, "bridge/*.cpp")
 
 default_perfetto_install_dir = "../../thirdparty/perfetto"
 

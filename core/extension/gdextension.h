@@ -123,8 +123,6 @@ class GDExtension : public Resource {
 	GDExtensionMainLoopShutdownCallback shutdown_callback = nullptr;
 	GDExtensionMainLoopFrameCallback frame_callback = nullptr;
 
-	static inline HashMap<StringName, GDExtensionInterfaceFunctionPtr> gdextension_interface_functions;
-
 protected:
 	static void _bind_methods();
 
