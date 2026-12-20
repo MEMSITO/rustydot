@@ -855,7 +855,7 @@ String DisplayServerWindows::_get_app_id() const {
 	static String appname;
 	if (appname.is_empty()) {
 		if (Engine::get_singleton()->is_editor_hint()) {
-			appname = "Godot.GodotEditor." + String(GODOT_VERSION_FULL_CONFIG);
+			appname = "Rustydot.Editor." + String(GODOT_VERSION_FULL_CONFIG);
 		} else {
 			String name = GLOBAL_GET("application/config/name");
 			String version = GLOBAL_GET("application/config/version");
@@ -8173,7 +8173,7 @@ DisplayServerWindows::DisplayServerWindows(const String &p_rendering_driver, Dis
 
 	String appname;
 	if (Engine::get_singleton()->is_editor_hint()) {
-		appname = "Godot.GodotEditor." + String(GODOT_VERSION_FULL_CONFIG);
+		appname = "Rustydot.Editor." + String(GODOT_VERSION_FULL_CONFIG);
 	} else {
 		String name = GLOBAL_GET("application/config/name");
 		String version = GLOBAL_GET("application/config/version");

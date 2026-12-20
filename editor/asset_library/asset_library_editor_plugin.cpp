@@ -58,6 +58,8 @@
 #include "scene/resources/image_texture.h"
 #include "scene/resources/style_box_flat.h"
 
+#include <array>
+
 static inline void setup_http_request(HTTPRequest *request) {
 	request->set_use_threads(EDITOR_GET("asset_store/use_threads"));
 
@@ -405,6 +407,9 @@ void EditorAssetLibraryItemDescription::_confirmed() {
 		return;
 	}
 
+	if (releases.is_empty()) {
+		return;
+	}
 	Release release = releases[version_list->get_selected()];
 	emit_signal(SNAME("install_requested"), asset_id, release.version, release.url, release.sha256);
 }
@@ -578,6 +583,48 @@ void EditorAssetLibraryItemDescription::set_install_mode(InstallMode p_mode) {
 	}
 
 	install_mode = p_mode;
+}
+
+void EditorAssetLibraryItemDescription::set_releases(const Array &p_releases, bool p_show_incompatible) {
+	using Version = std::array<int, 3>;
+	constexpr Version first_version = { 1, 0, 0 };
+	constexpr Version next_branch = { 4, 9, 0 }; // Include all patches of Godot 4.8.
+	constexpr Version engine_version = { GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH };
+	auto parse_version = [](const String &p_version) {
+		Version result = {};
+		const Vector<int> parts = p_version.split_ints(".");
+		for (int i = 0; i < 3 && i < parts.size(); i++) {
+			result[i] = parts[i];
+		}
+		return result;
+	};
+
+	for (const Dictionary release : p_releases) {
+		ERR_CONTINUE(!release.has("download_url") || !release.has("version") || !release.has("stable") || !release.has("changes_bbcode"));
+
+		const Variant minimum = release.get("min_godot_version", Variant());
+		const Variant maximum = release.get("max_godot_version", Variant());
+		const String min_text = minimum.get_type() == Variant::NIL ? String() : String(minimum);
+		const String max_text = maximum.get_type() == Variant::NIL ? String() : String(maximum);
+		const Version min_version = parse_version(min_text);
+		const Version max_version = parse_version(max_text);
+		if (!p_show_incompatible && (min_version >= next_branch || (!max_text.is_empty() && max_version < first_version))) {
+			continue;
+		}
+
+		// Older releases are available even when they need porting to the current engine.
+		const bool warn = min_version > engine_version || (!max_text.is_empty() && max_version < engine_version);
+		String release_version = release["version"];
+		if (!release["stable"]) {
+			release_version += " (" + TTR("Unstable") + ")";
+		}
+		add_release(release["download_url"], release_version, release["changes_bbcode"], warn ? min_text : String(), warn ? max_text : String(), "");
+	}
+
+	if (releases.is_empty()) {
+		version->set_text(TTR("Unavailable"));
+		changelog->set_text(TTR("No releases available for this range of Godot versions."));
+	}
 }
 
 void EditorAssetLibraryItemDescription::add_release(const String &p_url, const String &p_version, const String &p_changes, const String &p_compat_min, const String &p_compat_max, const String &p_sha256) {
@@ -1567,10 +1614,8 @@ void EditorAssetLibrary::_search(int p_page) {
 	args += "&type=" + String(templates_only ? "1" : "0");
 	args += "&sort=" + String(sort_key[sort->get_selected()]);
 
-	if (!EDITOR_GET("asset_store/show_incompatible_assets")) {
-		args += "&compatibility=4.8";
-	}
-
+	// The store's compatibility parameter accepts only one version. Check the
+	// full range in set_releases() so assets targeting older Godot versions are discoverable.
 	if (!licenses_all_toggled) {
 		int license_count = licenses->get_item_count();
 		if (license_count > 0) {
@@ -1895,11 +1940,7 @@ void EditorAssetLibrary::_http_request_completed(int p_status, int p_code, const
 					_set_library_message(
 							vformat(TTR("No results for \"%s\"."), filter->get_text()));
 				} else {
-					// No results, even though the user didn't search for anything specific.
-					// This is typically because the version number changed recently
-					// and no assets compatible with the new version have been published yet.
-					_set_library_message(
-							vformat(TTR("No results compatible with %s %s."), String(GODOT_VERSION_SHORT_NAME).capitalize(), String(GODOT_VERSION_BRANCH)));
+					_set_library_message(TTR("No assets found."));
 				}
 			} else {
 				library_message_box->hide();
@@ -2029,73 +2070,7 @@ void EditorAssetLibrary::_http_request_completed(int p_status, int p_code, const
 				return;
 			}
 
-			bool show_incompat_assets = EDITOR_GET("asset_store/show_incompatible_assets");
-			LocalVector<int> engine_version = { 4, 8, 0 };
-			for (const Dictionary d : (Array)dt) {
-				ERR_FAIL_COND(!d.has("download_url"));
-				ERR_FAIL_COND(!d.has("version"));
-				ERR_FAIL_COND(!d.has("stable"));
-				ERR_FAIL_COND(!d.has("min_godot_version"));
-				ERR_FAIL_COND(!d.has("max_godot_version"));
-				ERR_FAIL_COND(!d.has("changes_bbcode"));
-
-				bool is_compat = true;
-
-				String compat_min;
-				if (d["min_godot_version"].get_type() != Variant::NIL) {
-					Vector<String> version = String(d["min_godot_version"]).split(".", false);
-					version.resize_initialized(3);
-
-					for (int j = 0; j < version.size(); j++) {
-						const int number = version[j].to_int();
-						if (number != engine_version[j]) {
-							if (number > engine_version[j]) {
-								is_compat = false;
-							}
-							break;
-						}
-					}
-
-					if (!is_compat) {
-						if (!show_incompat_assets) {
-							continue; // This release is for a newer version of Godot.
-						}
-
-						compat_min = d["min_godot_version"];
-					}
-				}
-
-				String compat_max;
-				if (d["max_godot_version"].get_type() != Variant::NIL) {
-					Vector<String> version = String(d["max_godot_version"]).split(".", false);
-					version.resize_initialized(3);
-
-					for (int j = 0; j < version.size(); j++) {
-						const int number = version[j].to_int();
-						if (number != engine_version[j]) {
-							if (number < engine_version[j]) {
-								is_compat = false;
-							}
-							break;
-						}
-					}
-
-					if (!is_compat) {
-						if (!show_incompat_assets) {
-							continue; // This release is for an older version of Godot.
-						}
-
-						compat_max = d["max_godot_version"];
-					}
-				}
-
-				String version = d["version"];
-				if (!d["stable"]) {
-					version += "(" + TTR("Unstable") + ")";
-				}
-
-				description->add_release(d["download_url"], version, d["changes_bbcode"], compat_min, compat_max, "");
-			}
+			description->set_releases(dt, EDITOR_GET("asset_store/show_incompatible_assets"));
 		} break;
 
 		default:

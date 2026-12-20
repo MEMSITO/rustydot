@@ -159,7 +159,7 @@ void ProjectManager::_notification(int p_what) {
 // Utility data.
 
 Ref<Texture2D> ProjectManager::_file_dialog_get_icon(const String &p_path) {
-	if (p_path.has_extension("godot")) {
+	if (p_path.has_extension("godot") || p_path.has_extension("rustydot")) {
 		return singleton->icon_type_cache["RustydotMonochrome"];
 	}
 
@@ -167,7 +167,7 @@ Ref<Texture2D> ProjectManager::_file_dialog_get_icon(const String &p_path) {
 }
 
 Ref<Texture2D> ProjectManager::_file_dialog_get_thumbnail(const String &p_path) {
-	if (p_path.has_extension("godot")) {
+	if (p_path.has_extension("godot") || p_path.has_extension("rustydot")) {
 		return singleton->icon_type_cache["RustydotFile"];
 	}
 
@@ -1573,7 +1573,7 @@ ProjectManager::ProjectManager() {
 
 		title_bar_logo = memnew(Button);
 		title_bar_logo->set_flat(true);
-		title_bar_logo->set_tooltip_text(TTR("About Godot"));
+		title_bar_logo->set_tooltip_text(TTR("About Rustydot"));
 		left_hbox->add_child(title_bar_logo);
 		title_bar_logo->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_show_about));
 

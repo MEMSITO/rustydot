@@ -184,6 +184,7 @@ private:
 
 	void _confirmed();
 	void _version_selected(int p_index);
+	void add_release(const String &p_url, const String &p_version, const String &p_changes, const String &p_compat_min, const String &p_compat_max, const String &p_sha256);
 	void _store_pressed();
 	void _source_pressed();
 	void _link_click(const String &p_url);
@@ -200,7 +201,7 @@ protected:
 public:
 	void configure(const String &p_title, const String &p_asset_id, const String &p_author, const String &p_author_id, bool p_verified, const String &p_license_type, const String &p_license_url, int p_rating, const String &p_description, const HashMap<String, String> &p_tags, const String &p_store_url, const String &p_source_url);
 	void set_install_mode(InstallMode p_mode);
-	void add_release(const String &p_url, const String &p_version, const String &p_changes, const String &p_compat_min, const String &p_compat_max, const String &p_sha256);
+	void set_releases(const Array &p_releases, bool p_show_incompatible);
 	void add_preview(int p_id, bool p_video = false, const String &p_url = "", const String &p_thumbnail = "");
 	void preview_click(int p_id);
 

@@ -37,23 +37,17 @@
 #include "editor/gui/editor_toaster.h"
 #include "servers/display/display_server.h"
 
-String _get_version_string(EditorVersionButton::VersionFormat p_format) {
-	String main;
-	switch (p_format) {
-		case EditorVersionButton::FORMAT_BASIC: {
-			return GODOT_VERSION_FULL_CONFIG;
-		} break;
-		case EditorVersionButton::FORMAT_WITH_BUILD: {
-			main = "v" GODOT_VERSION_FULL_BUILD;
-		} break;
-		case EditorVersionButton::FORMAT_WITH_NAME_AND_BUILD: {
-			main = GODOT_VERSION_FULL_NAME;
-		} break;
-		default: {
-			ERR_FAIL_V_MSG(GODOT_VERSION_FULL_NAME, "Unexpected format: " + itos(p_format));
-		} break;
+String EditorVersionButton::get_version_string(VersionFormat p_format) {
+	String main = p_format == FORMAT_WITH_NAME_AND_BUILD ? "Rustydot Engine v" RUSTYDOT_VERSION : "Rustydot v" RUSTYDOT_VERSION;
+	if (p_format == FORMAT_BASIC) {
+		return main;
 	}
 
+	main += GODOT_VERSION_MODULE_CONFIG;
+#ifdef REAL_T_IS_DOUBLE
+	main += ".double";
+#endif
+	main += "." GODOT_VERSION_BUILD;
 	String hash = GODOT_VERSION_HASH;
 	if (!hash.is_empty()) {
 		hash = vformat(" [%s]", hash.left(9));
@@ -66,7 +60,7 @@ void EditorVersionButton::_notification(int p_what) {
 		case NOTIFICATION_POSTINITIALIZE: {
 			// This can't be done in the constructor because theme cache is not ready yet.
 			set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-			set_text(_get_version_string(format));
+			set_text(get_version_string(format));
 		} break;
 
 		case NOTIFICATION_TRANSLATION_CHANGED: {
@@ -82,10 +76,10 @@ void EditorVersionButton::_notification(int p_what) {
 }
 
 void EditorVersionButton::pressed() {
-	DisplayServer::get_singleton()->clipboard_set(_get_version_string(FORMAT_WITH_BUILD));
+	DisplayServer::get_singleton()->clipboard_set(get_version_string(FORMAT_WITH_BUILD));
 	EditorToaster *toaster = EditorToaster::get_singleton();
 	if (toaster) {
-		toaster->popup_str(TTR("Copied Godot editor version."));
+		toaster->popup_str(TTR("Copied Rustydot editor version."));
 	}
 }
 

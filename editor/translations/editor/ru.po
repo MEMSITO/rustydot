@@ -2843,8 +2843,11 @@ msgstr "Репозиторий вернул неверные данные."
 msgid "No results for \"%s\"."
 msgstr "Нет результатов для \"%s\"."
 
-msgid "No results compatible with %s %s."
-msgstr "Нет результатов, совместимых с %s %s."
+msgid "No assets found."
+msgstr "Ассеты не найдены."
+
+msgid "No releases available for this range of Godot versions."
+msgstr "Для этого диапазона версий Godot нет доступных выпусков."
 
 msgid "Unstable"
 msgstr "Нестабильный"
@@ -6087,17 +6090,11 @@ msgstr "Копировать системную информацию"
 msgid "Report a Bug"
 msgstr "Сообщить об ошибке"
 
-msgid "Suggest a Feature"
-msgstr "Предложить функцию"
-
 msgid "Send Docs Feedback"
 msgstr "Отправить отзыв о документации"
 
-msgid "About Godot..."
-msgstr "О программе Godot…"
-
-msgid "Support Godot Development"
-msgstr "Поддержать разработку Godot"
+msgid "About Rustydot..."
+msgstr "О программе Rustydot…"
 
 msgid "Open 2D Workspace"
 msgstr "Открытое 2D рабочее пространство"
@@ -7891,8 +7888,8 @@ msgstr ""
 "Дата коммита в Git: %s\n"
 "Нажмите, чтобы скопировать информацию о версии."
 
-msgid "Copied Godot editor version."
-msgstr "Скопирована версия редактора Godot."
+msgid "Copied Rustydot editor version."
+msgstr "Скопирована версия редактора Rustydot."
 
 msgid "Switch Layout"
 msgstr "Расположение макета"
@@ -9636,8 +9633,8 @@ msgstr ""
 msgid "These characters are not allowed in tags: %s."
 msgstr "Эти символы нельзя использовать в метках: %s."
 
-msgid "About Godot"
-msgstr "О программе Godot"
+msgid "About Rustydot"
+msgstr "О программе Rustydot"
 
 msgid "Window"
 msgstr "Окно"

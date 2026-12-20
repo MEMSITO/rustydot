@@ -39,11 +39,11 @@ class EditorVersionButton : public LinkButton {
 
 public:
 	enum VersionFormat {
-		// 4.3.2.stable
+		// Rustydot v1.0.rc
 		FORMAT_BASIC,
-		// v4.3.2.stable.mono [HASH]
+		// Rustydot v1.0.rc.mono.official [HASH]
 		FORMAT_WITH_BUILD,
-		// Godot Engine v4.3.2.stable.mono.official [HASH]
+		// Rustydot Engine v1.0.rc.mono.official [HASH]
 		FORMAT_WITH_NAME_AND_BUILD,
 	};
 
@@ -56,5 +56,6 @@ protected:
 	virtual void pressed() override;
 
 public:
+	static String get_version_string(VersionFormat p_format);
 	EditorVersionButton(VersionFormat p_format);
 };

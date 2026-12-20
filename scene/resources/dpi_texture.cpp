@@ -129,6 +129,14 @@ bool DPITexture::get_premult_alpha() const {
 	return premult_alpha;
 }
 
+void DPITexture::set_supersampling(bool p_enabled) {
+	if (supersample == p_enabled) {
+		return;
+	}
+	supersample = p_enabled;
+	_update_texture();
+}
+
 void DPITexture::set_base_scale(float p_scale) {
 	if (base_scale == p_scale) {
 		return;
@@ -217,9 +225,17 @@ RID DPITexture::_load_at_scale(double p_scale, bool p_set_size) const {
 #ifdef MODULE_SVG_ENABLED
 	const bool upsample = !Math::is_equal_approx(Math::round(p_scale * base_scale), p_scale * base_scale);
 
-	Error err = ImageLoaderSVG::create_image_from_string(img, source, p_scale * base_scale, upsample, cmap);
+	// An odd factor preserves nearest-pixel rounding at fractional UI scales.
+	const int samples = supersample ? 3 : 1;
+	Error err = ImageLoaderSVG::create_image_from_string(img, source, p_scale * base_scale * samples, upsample, cmap);
 	if (err != OK) {
 		return RID();
+	}
+	if (supersample) {
+		const int width = MAX(1, (img->get_width() + samples / 2) / samples);
+		const int height = MAX(1, (img->get_height() + samples / 2) / samples);
+		img->fix_alpha_edges();
+		img->resize(width, height, Image::INTERPOLATE_LANCZOS);
 	}
 #else
 	img = Image::create_empty(Math::round(16 * p_scale * base_scale), Math::round(16 * p_scale * base_scale), false, Image::FORMAT_RGBA8);

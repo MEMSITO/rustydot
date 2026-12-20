@@ -47,6 +47,7 @@ class DPITexture : public Texture2D {
 	Size2 size_override;
 	bool fix_alpha_border = false;
 	bool premult_alpha = false;
+	bool supersample = false;
 
 	struct ScalingLevel {
 		HashSet<DPITexture *> textures;
@@ -82,6 +83,8 @@ public:
 
 	void set_premult_alpha(bool p_enabled);
 	bool get_premult_alpha() const;
+
+	void set_supersampling(bool p_enabled);
 
 	void set_base_scale(float p_scale);
 	float get_base_scale() const;

@@ -23,20 +23,6 @@
       ],
       "layers" : [
         {
-          "image-name" : "layer_2.svg",
-          "name" : "layer_2"
-        },
-        {
-          "fill" : {
-            "automatic-gradient" : "srgb:0.00000,0.50588,1.00000,1.00000"
-          },
-          "image-name" : "layer_1.svg",
-          "name" : "layer_1"
-        },
-        {
-          "fill" : {
-            "automatic-gradient" : "extended-gray:1.00000,1.00000"
-          },
           "image-name" : "layer_0.svg",
           "name" : "layer_0"
         }
@@ -63,7 +49,7 @@
       },
       "specular" : true,
       "translucency" : {
-        "enabled" : true,
+        "enabled" : false,
         "value" : 0.2
       }
     }

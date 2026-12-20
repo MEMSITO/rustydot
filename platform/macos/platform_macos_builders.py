@@ -3,17 +3,53 @@
 import os
 import shutil
 import subprocess
+import tempfile
 
 from methods import get_version_info
 from platform_methods import lipo
 
 
+def _compile_editor_icon(env, app_dir):
+    # Xcode 26+ can compile Icon Composer artwork. Other builds use the bundled ICNS.
+    if not shutil.which("xcrun"):
+        return
+    with tempfile.TemporaryDirectory() as temp_dir:
+        result = subprocess.run(
+            [
+                "xcrun",
+                "actool",
+                env.Dir("#misc/dist/macos/RustydotLG.icon").abspath,
+                "--compile",
+                temp_dir,
+                "--platform",
+                "macosx",
+                "--target-device",
+                "mac",
+                "--minimum-deployment-target",
+                "26",
+                "--app-icon",
+                "RustydotLG",
+                "--output-partial-info-plist",
+                os.path.join(temp_dir, "icon.plist"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        catalog = os.path.join(temp_dir, "Assets.car")
+        if result.returncode == 0 and os.path.isfile(catalog):
+            shutil.copy2(catalog, os.path.join(app_dir, "Contents", "Resources"))
+        else:
+            print("Using RustydotLG.icns because actool could not compile the editor icon.", result.stderr or result.stdout)
+
+
 def generate_bundle(target, source, env):
     bin_dir = env.Dir("#bin").abspath
+    version = get_version_info("", True)
+    binary_prefix = version["short_name"] + "." + env["platform"]
 
     if env.editor_build:
         # Editor bundle.
-        prefix = "godot." + env["platform"] + "." + env["target"]
+        prefix = binary_prefix + "." + env["target"]
         if env.dev_build:
             prefix += ".dev"
         if env["precision"] == "double":
@@ -45,7 +81,6 @@ def generate_bundle(target, source, env):
             shutil.copy(target_bin, app_dir + "/Contents/MacOS/Godot")
         if "mono" in env.module_version_string:
             shutil.copytree(env.Dir("#bin/RustydotSharp").abspath, app_dir + "/Contents/Resources/RustydotSharp")
-        version = get_version_info("", True)
         with open(env.Dir("#misc/dist/macos").abspath + "/editor_info_plist.template", "rt", encoding="utf-8") as fin:
             with open(app_dir + "/Contents/Info.plist", "wt", encoding="utf-8", newline="\n") as fout:
                 for line in fin:
@@ -56,6 +91,8 @@ def generate_bundle(target, source, env):
                             "org.rustydotengine.rustydot", "org.rustydotengine.rustydot." + version["build"]
                         )
                     fout.write(line)
+
+        _compile_editor_icon(env, app_dir)
 
         # Sign .app bundle.
         if env["bundle_sign_identity"] != "":
@@ -77,9 +114,9 @@ def generate_bundle(target, source, env):
 
     else:
         # Template bundle.
-        app_prefix = "godot." + env["platform"]
-        rel_prefix = "godot." + env["platform"] + "." + "template_release"
-        dbg_prefix = "godot." + env["platform"] + "." + "template_debug"
+        app_prefix = binary_prefix
+        rel_prefix = binary_prefix + ".template_release"
+        dbg_prefix = binary_prefix + ".template_debug"
         if env.dev_build:
             app_prefix += ".dev"
             rel_prefix += ".dev"

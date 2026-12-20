@@ -1,6 +1,6 @@
 {
-  "name": "Godot Engine Web Editor",
-  "short_name": "Godot",
+  "name": "Rustydot Engine Web Editor",
+  "short_name": "Rustydot",
   "description": "Multi-platform 2D and 3D game engine with a feature-rich editor (Web edition)",
   "lang": "en",
   "start_url": "./godot.editor.html",
@@ -9,7 +9,7 @@
   "icons": [
     {
       "src": "favicon.png",
-      "sizes": "256x256",
+      "sizes": "1024x1024",
       "type": "image/png"
     }
   ],

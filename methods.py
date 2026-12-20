@@ -142,6 +142,7 @@ def get_version_info(module_version_string="", silent=False):
     import version
 
     version_info = {
+        "rustydot_version": str(version.rustydot_version),
         "short_name": str(version.short_name),
         "name": str(version.name),
         "major": int(version.major),
